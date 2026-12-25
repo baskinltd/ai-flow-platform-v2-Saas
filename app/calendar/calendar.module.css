@@ -44,3 +44,16 @@
   .status { grid-template-columns: auto minmax(0, 1fr); }
   .list li { grid-template-columns: 1fr; gap: 8px; }
 }
+
+.emptyState {
+  padding: 28px 24px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.emptyState svg { color: var(--accent); }
+.emptyState h2 { font-size: 19px; letter-spacing: -.03em; margin: 0; }
+.emptyActions { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 10px; }

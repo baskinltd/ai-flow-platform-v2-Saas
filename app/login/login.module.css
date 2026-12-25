@@ -18,3 +18,23 @@
 }
 
 .swap button:hover { color: var(--accent); }
+
+.labelRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.labelRow label { margin-top: 0; }
+
+.forgot {
+  font-size: 13px;
+  font-weight: 580;
+  color: var(--accent-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.forgot:hover { color: var(--accent); }

@@ -1,14 +1,18 @@
 .root {
-  --panel-h: min(560px, calc(100dvh - 260px)); position: relative; z-index: 100; }
+  --panel-w: min(390px, calc(100vw - 32px));
+  --panel-h: clamp(240px, calc(100dvh - 276px), 490px);
+  position: relative;
+  z-index: 100;
+}
 
 /* --- launcher ---------------------------------------------------------- */
 .launcher {
   position: fixed;
   right: 24px;
-  bottom: 24px;
+  bottom: 20px;
   z-index: 61;
-  width: 60px;
-  height: 60px;
+  width: 58px;
+  height: 58px;
   border: 0;
   border-radius: 50%;
   background: var(--accent-grad);
@@ -24,19 +28,20 @@
 .launcher:hover { transform: translateY(-2px) scale(1.04); box-shadow: 0 16px 38px rgba(0, 0, 0, .55); }
 .launcher:active { transform: translateY(0) scale(.985); }
 
-/* --- the nudge that appears once, above the launcher ------------------- */
+/* --- the nudge that appears once, to the left of Flo & the launcher ---- */
 .teaser {
   position: fixed;
-  right: 24px;
-  bottom: 190px;
-  max-width: 258px;
-  padding: 14px 16px;
+  right: 112px;
+  bottom: 24px;
+  z-index: 62;
+  max-width: 244px;
+  padding: 12px 15px;
   border: 1px solid var(--line);
   border-radius: var(--r-panel);
   border-bottom-right-radius: 6px;
   background: var(--surface);
   color: var(--text);
-  font-size: 14px;
+  font-size: 13.5px;
   line-height: 1.45;
   text-align: left;
   box-shadow: 0 16px 40px rgba(0, 0, 0, .45);
@@ -52,8 +57,9 @@
 .panel {
   position: fixed;
   right: 24px;
-  bottom: 100px;
-  width: min(390px, calc(100vw - 32px));
+  bottom: 90px;
+  z-index: 61;
+  width: var(--panel-w);
   height: var(--panel-h);
   border: 1px solid var(--line);
   border-radius: var(--r-panel);
@@ -209,68 +215,48 @@
   text-align: center;
 }
 
-@media (max-width: 560px) {
-  .launcher { right: 12px; bottom: 12px; }
-  .panel, .teaser { right: 12px; bottom: 80px; }
-  .panel { width: calc(100vw - 24px); height: min(620px, calc(100dvh - 110px)); }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .panel, .teaser { animation: none; }
+  .panel, .teaser, .bubble { animation: none; }
   .caret, .dots span { animation: none; }
-  .launcher { transition: none; }
+  .launcher, .flo { transition: none; }
 }
-
 
 /* --- Flo's two perches ------------------------------------------------- */
 .flo {
   position: fixed;
-  right: 0;
-  bottom: 46px;
+  right: 8px;
+  bottom: 72px;
   z-index: 62;
-  transition: bottom .4s var(--ease), right .4s var(--ease);
+  transition: bottom .35s var(--ease), right .35s var(--ease), width .35s var(--ease), height .35s var(--ease);
 }
 
-/* on the panel's top edge, overlapping it, so he reads as standing on the
-   window rather than floating beside it */
-/* Standing on the panel's top edge, overlapping it by a paw, so he reads as
-   sitting on the window rather than floating next to it. */
+/* Perched on the panel's top-left edge, clear of the voice/close buttons on
+   the right and below the 72px sticky masthead. */
 .flo[data-open="true"] {
-  bottom: calc(100px + var(--panel-h) - 26px);
-  right: 30px;
+  width: 72px !important;
+  height: 100px !important;
+  bottom: calc(90px + var(--panel-h) - 6px);
+  right: calc(24px + var(--panel-w) - 86px);
 }
 
-@media (max-width: 560px) {
-  .root { --panel-h: min(520px, calc(100dvh - 240px)); }
-  .launcher { right: 16px; bottom: 16px; }
-  .panel { right: 16px; bottom: 90px; }
-  .flo { right: 3px; bottom: 46px; width: 86px !important; height: 120px !important; }
-  .flo[data-open="true"] { bottom: calc(90px + var(--panel-h) - 24px); right: 18px; }
-}
-
-/* --- what he is saying, beside him -------------------------------------- */
+/* --- what he is saying, beside him on wide screens while open ----------- */
 .bubble {
   position: fixed;
-  right: 150px;
-  bottom: 108px;
+  right: calc(24px + var(--panel-w) + 14px);
+  bottom: calc(90px + var(--panel-h) + 8px);
   z-index: 62;
-  max-width: 250px;
+  max-width: 240px;
   margin: 0;
-  padding: 12px 15px;
+  padding: 11px 14px;
   border: 1px solid var(--line);
   border-radius: 16px 16px 4px 16px;
   background: var(--surface-high);
   color: var(--text);
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 1.5;
   box-shadow: 0 14px 34px rgba(0, 0, 0, .5);
   animation: bubbleIn .24s var(--ease) both;
   pointer-events: none;
-}
-
-.bubble[data-open="true"] {
-  bottom: calc(100px + var(--panel-h) + 44px);
-  right: 172px;
 }
 
 @keyframes bubbleIn {
@@ -278,6 +264,43 @@
   to   { opacity: 1; transform: none; }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1099px) {
   .bubble { display: none; }
+}
+
+@media (max-width: 900px) {
+  .flo {
+    right: 12px;
+    bottom: 74px;
+    width: 72px !important;
+    height: 100px !important;
+  }
+  .teaser {
+    right: 92px;
+    bottom: 22px;
+    max-width: min(215px, calc(100vw - 110px));
+    padding: 10px 13px;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 560px) {
+  .root {
+    --panel-w: calc(100vw - 24px);
+    --panel-h: clamp(240px, calc(100dvh - 250px), 460px);
+  }
+  .launcher { right: 12px; bottom: 12px; width: 54px; height: 54px; }
+  .panel { right: 12px; bottom: 78px; }
+  .flo { right: 6px; bottom: 62px; width: 62px !important; height: 86px !important; }
+  .flo[data-open="true"] {
+    width: 64px !important;
+    height: 88px !important;
+    bottom: calc(78px + var(--panel-h) - 6px);
+    right: calc(12px + var(--panel-w) - 76px);
+  }
+  .teaser {
+    right: 76px;
+    bottom: 14px;
+    max-width: calc(100vw - 92px);
+  }
 }

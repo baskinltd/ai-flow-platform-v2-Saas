@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Check, WarningCircle } from "@phosphor-icons/react";
 import s from "./billing.module.css";
 
@@ -18,17 +19,54 @@ type Data = {
 
 export function BillingClient() {
   const [data, setData] = useState<Data | null>(null);
+  const [status, setStatus] = useState<"loading" | "ready" | "unauth" | "error">("loading");
   const [openingPlan, setOpeningPlan] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     (async () => {
-      const response = await fetch("/api/billing");
-      if (response.ok) setData(await response.json());
+      try {
+        const response = await fetch("/api/billing");
+        if (!active) return;
+        if (response.status === 401) {
+          setStatus("unauth");
+          return;
+        }
+        if (!response.ok) {
+          setStatus("error");
+          return;
+        }
+        setData(await response.json());
+        setStatus("ready");
+      } catch {
+        if (active) setStatus("error");
+      }
     })();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  if (!data) return <p className={s.muted}>Loading…</p>;
+  if (status === "loading") return <p className={s.muted}>Loading…</p>;
+
+  if (status === "unauth" || !data) {
+    return (
+      <div className={s.wrap}>
+        <section className={s.emptyState}>
+          <h2>{status === "unauth" ? "Sign in to view usage and plans" : "Could not load billing"}</h2>
+          <p className={s.muted}>
+            {status === "unauth"
+              ? "Review your monthly conversations, captured leads, published posts, and manage your AI FLOW subscription."
+              : "Something went wrong while loading your billing details. Try signing in again or refreshing the page."}
+          </p>
+          <div className={s.emptyActions}>
+            <Link href="/login" className="btn btn-sm">Sign in</Link>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   const usage = [
     { label: "Conversations", value: data.usage.conversations },

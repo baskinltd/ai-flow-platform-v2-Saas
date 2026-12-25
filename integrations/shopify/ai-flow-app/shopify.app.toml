@@ -1,0 +1,21 @@
+# AI FLOW Shopify App configuration
+# Run `shopify app config link` to attach your Partner Dashboard client_id before deploying.
+
+name = "AI FLOW Chat & Booking"
+application_url = "https://ai-flow-platform-v2-saas.onrender.com"
+embedded = false
+
+[build]
+automatically_update_urls_on_dev = false
+
+[access_scopes]
+# Theme App Embeds require no customer or order API scopes.
+scopes = ""
+
+[webhooks]
+api_version = "2025-01"
+
+[auth]
+redirect_urls = [
+  "https://ai-flow-platform-v2-saas.onrender.com/install"
+]

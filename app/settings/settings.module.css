@@ -116,3 +116,17 @@
   .pair { grid-template-columns: 1fr; }
   .day { flex-wrap: wrap; }
 }
+
+.emptyState {
+  margin-top: 30px;
+  padding: 28px 24px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.emptyState h2 { font-size: 19px; letter-spacing: -.03em; margin: 0; }
+.emptyText { margin: 0; color: var(--muted); line-height: 1.55; }
+.emptyActions { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 10px; }

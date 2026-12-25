@@ -6,7 +6,15 @@ import styles from "./login.module.css";
 
 type Mode = "signin" | "signup";
 
-export function LoginForm({ returnTo }: { returnTo: string }) {
+export function LoginForm({
+  returnTo,
+  googleReady = false,
+  sessionExpired = false,
+}: {
+  returnTo: string;
+  googleReady?: boolean;
+  sessionExpired?: boolean;
+}) {
   const [mode, setMode] = useState<Mode>("signin");
   const [state, setState] = useState<"idle" | "loading" | "error">("idle");
   const [message, setMessage] = useState("");
@@ -46,14 +54,45 @@ export function LoginForm({ returnTo }: { returnTo: string }) {
   }
 
   const creating = mode === "signup";
+  const heading = creating ? "Create your workspace" : "Welcome back";
+  const subtitle = creating
+    ? "Start your AI FLOW workspace in seconds to connect your website and channels."
+    : sessionExpired
+      ? "Your previous session ended. Sign in to continue where you left off."
+      : "Sign in to manage your AI agents and connected channels.";
 
   return (
     <>
+      <div className={styles.copy}>
+        <h1>{heading}</h1>
+        <p>{subtitle}</p>
+      </div>
+
+      {googleReady ? (
+        <>
+          <div className={styles.google}>
+            <a className="btn" href="/api/auth/google?next=/calendar/confirm">Continue with Google</a>
+            <small>One tap. Signs you in and connects the booking calendar in the same step.</small>
+          </div>
+          <div className={styles.or}><span>or use a password</span></div>
+        </>
+      ) : null}
+
       <form className={styles.form} onSubmit={submit}>
         <label htmlFor="email">Email</label>
         <input id="email" name="email" type="email" autoComplete="email" required />
 
-        <label htmlFor="password">Password</label>
+        <div className={styles.labelRow}>
+          <label htmlFor="password">Password</label>
+          {!creating && (
+            <a
+              className={styles.forgot}
+              href="mailto:baskinltd@yahoo.com?subject=AI%20FLOW%20Password%20Reset"
+            >
+              Forgot password?
+            </a>
+          )}
+        </div>
         <input
           id="password"
           name="password"

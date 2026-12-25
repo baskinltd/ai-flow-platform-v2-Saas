@@ -25,15 +25,53 @@ function when(booking: Booking) {
 
 export function CalendarClient() {
   const [data, setData] = useState<Data | null>(null);
+  const [status, setStatus] = useState<"loading" | "ready" | "unauth" | "error">("loading");
 
   useEffect(() => {
+    let active = true;
     (async () => {
-      const response = await fetch("/api/bookings");
-      if (response.ok) setData(await response.json());
+      try {
+        const response = await fetch("/api/bookings");
+        if (!active) return;
+        if (response.status === 401) {
+          setStatus("unauth");
+          return;
+        }
+        if (!response.ok) {
+          setStatus("error");
+          return;
+        }
+        setData(await response.json());
+        setStatus("ready");
+      } catch {
+        if (active) setStatus("error");
+      }
     })();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  if (!data) return <p className={s.muted}>Loading…</p>;
+  if (status === "loading") return <p className={s.muted}>Loading…</p>;
+
+  if (status === "unauth" || !data) {
+    return (
+      <div className={s.wrap}>
+        <section className={s.emptyState}>
+          <CalendarCheck size={28} weight="fill" />
+          <h2>{status === "unauth" ? "Sign in to manage your calendar" : "Could not load bookings"}</h2>
+          <p className={s.muted}>
+            {status === "unauth"
+              ? "Connect Google Calendar and track every upcoming, held, and completed appointment booked by your AI agent."
+              : "Something went wrong while loading your bookings. Try signing in again or refreshing the page."}
+          </p>
+          <div className={s.emptyActions}>
+            <Link href="/login" className="btn btn-sm">Sign in</Link>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className={s.wrap}>

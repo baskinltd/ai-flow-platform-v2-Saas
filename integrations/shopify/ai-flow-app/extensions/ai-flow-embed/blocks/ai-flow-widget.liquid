@@ -1,0 +1,44 @@
+{% comment %}
+  AI FLOW Theme App Embed
+  Injects the deferred AI FLOW chat & booking widget script into the storefront body.
+{% endcomment %}
+{% assign ai_flow_company_id = block.settings.company_id | strip %}
+{% assign ai_flow_platform_url = block.settings.platform_url | strip %}
+{% if ai_flow_platform_url == blank %}
+  {% assign ai_flow_platform_url = 'https://ai-flow-platform-v2-saas.onrender.com' %}
+{% endif %}
+{% assign ai_flow_last_char = ai_flow_platform_url | slice: -1 %}
+{% if ai_flow_last_char == '/' %}
+  {% assign ai_flow_len = ai_flow_platform_url.size | minus: 1 %}
+  {% assign ai_flow_platform_url = ai_flow_platform_url | slice: 0, ai_flow_len %}
+{% endif %}
+
+{% if ai_flow_company_id != blank %}
+  <script
+    src="{{ ai_flow_platform_url | escape }}/widget.js"
+    data-company-id="{{ ai_flow_company_id | escape }}"
+    defer
+  ></script>
+{% endif %}
+
+{% schema %}
+{
+  "name": "AI FLOW Chat Widget",
+  "target": "body",
+  "settings": [
+    {
+      "type": "text",
+      "id": "company_id",
+      "label": "AI FLOW Company ID",
+      "info": "Find your Company ID in your AI FLOW workspace under Install or Settings."
+    },
+    {
+      "type": "text",
+      "id": "platform_url",
+      "label": "AI FLOW Platform URL",
+      "default": "https://ai-flow-platform-v2-saas.onrender.com",
+      "info": "Leave as default unless your AI FLOW workspace uses a custom domain."
+    }
+  ]
+}
+{% endschema %}

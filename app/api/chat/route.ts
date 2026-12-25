@@ -7,8 +7,10 @@ import { safeRecord } from "@/lib/activity";
 import { answerLanguage } from "@/lib/language";
 import { busyReply } from "@/lib/busy";
 import { houseCompanyId } from "@/lib/workspace/store";
+import { HOUSE_ABOUT, HOUSE_PREFIX, seedHouseWorkspace } from "@/lib/workspace/seed";
 import { freeSlots } from "@/lib/booking/slots";
 import { confirmBooking, bookingLine, BOOK_MARK, ANY_MARK } from "@/lib/booking/confirm";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 /** One short line, in the customer's own language, when a person has to take over. */
 async function handover(question: string, leadQuestion: string) {
@@ -32,6 +34,14 @@ async function handover(question: string, leadQuestion: string) {
 }
 
 export async function POST(request: Request) {
+  const limit = checkRateLimit(request, "chat", { limit: 30, windowMs: 60_000 });
+  if (!limit.ok) {
+    return NextResponse.json(
+      { message: "Too many messages in a short time. Please wait a moment and try again." },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfter) } },
+    );
+  }
+
   const contentLength = Number(request.headers.get("content-length") || 0);
   if (contentLength > 4_000) return NextResponse.json({ message: "Message is too large." }, { status: 413 });
 
@@ -45,8 +55,8 @@ export async function POST(request: Request) {
   const payload = body as { message?: unknown; companyId?: unknown; visitorId?: unknown };
   const message = typeof payload?.message === "string" ? payload.message.trim().slice(0, 600) : "";
   // no company id means the widget on our own site, which belongs to the house
-  const companyId =
-    typeof payload?.companyId === "string" && payload.companyId ? payload.companyId.slice(0, 80) : await houseCompanyId();
+  const isHouse = !(typeof payload?.companyId === "string" && payload.companyId);
+  const companyId = isHouse ? await houseCompanyId() : (payload.companyId as string).slice(0, 80);
   const visitorId = typeof payload?.visitorId === "string" ? payload.visitorId.slice(0, 80) : "anonymous";
 
   if (message.length < 2) return NextResponse.json({ message: "Enter a question and try again." }, { status: 422 });
@@ -74,7 +84,23 @@ export async function POST(request: Request) {
     }
   }
 
-  const settings = await getSettings(companyId);
+  if (isHouse) {
+    await seedHouseWorkspace().catch(() => false);
+  }
+  const rawSettings = await getSettings(companyId);
+  const needsHouseFallback =
+    isHouse &&
+    (!rawSettings.businessDescription ||
+      (rawSettings.businessDescription.startsWith(HOUSE_PREFIX) &&
+        rawSettings.businessDescription !== HOUSE_ABOUT));
+  const settings = needsHouseFallback
+    ? {
+        ...rawSettings,
+        companyName: rawSettings.companyName || "AI FLOW",
+        assistantName: rawSettings.assistantName || "Flo",
+        businessDescription: HOUSE_ABOUT,
+      }
+    : rawSettings;
 
   // everything before this message, so the agent stops repeating itself
   const history = await recentTurns(companyId, visitorId, 10).catch(() => []);

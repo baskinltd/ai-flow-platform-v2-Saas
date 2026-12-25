@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { headers } from "next/headers";
+import { publicOriginFromHeaders } from "@/lib/public-url";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -101,8 +103,8 @@ const doing = [
   },
   {
     title: "We set it up",
-    body: "You tell us what you do, in your own words. We connect your channels, set up the agent, and send you one line for your website. No plugin. Nothing else changes.",
-    items: ["One line to install", "We connect the accounts", "Cancel by deleting the line"],
+    body: "You tell us what you do, in your own words. We connect your channels, set up the agent, and give you one line of code—or our ready-made WordPress plugin and Shopify integration. Nothing else on your site changes.",
+    items: ["1-line install or WP/Shopify", "We connect the accounts", "Cancel anytime in seconds"],
   },
 ];
 
@@ -183,7 +185,7 @@ const questions = [
   },
   {
     q: "Do I need to know anything technical?",
-    a: "No. You write four lines about your business in your own words. We connect the accounts and send you one line to paste, or paste it for you if you send us access. There is nothing to install, no plugin, and no server. If pasting one line is a problem, say so and we do that part too.",
+    a: "No. You write four lines about your business in your own words. We connect the accounts and give you one line to paste—or our ready-made WordPress plugin and Shopify embed—with no server to manage. If you prefer, send us access and we set it up for you.",
   },
   {
     q: "What does it cost when I grow?",
@@ -203,7 +205,8 @@ const questions = [
   },
 ];
 
-export default function Home() {
+export default async function Home() {
+  const origin = publicOriginFromHeaders(await headers());
   return (
     <main>
       <header className={s.mast}>
@@ -336,14 +339,14 @@ export default function Home() {
           <div>
             <h2 className="h2">One line, and it works.</h2>
             <p className="body">
-              Paste it into your website once. No plugin. Nothing else on the page changes.
-              Sign in and you get the line with your own id in it.
+              Paste one line into any website—or use our ready-made WordPress plugin and Shopify
+              integration. Nothing else on the page changes. Sign in to get the snippet with your own id.
             </p>
             <Link href="/install" className={s.cellLink}>
               Read the setup guide <ArrowUpRight weight="bold" />
             </Link>
           </div>
-          <CopyLine text={'<script src="https://aiflow.forum/widget.js" data-company-id="your-id"></script>'} />
+          <CopyLine text={`<script src="${origin}/widget.js" data-company-id="your-id"></script>`} />
         </div>
       </section>
 

@@ -23,3 +23,16 @@
 .rows i { grid-column: 1 / -1; height: 4px; border-radius: var(--r-pill); background: var(--accent-grad); min-width: 4px; }
 
 @media (max-width: 860px) { .pair { grid-template-columns: 1fr; } }
+
+.emptyState {
+  padding: 28px 24px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.emptyState h2 { font-size: 19px; letter-spacing: -.03em; margin: 0; }
+.emptyState .muted { margin: 0; line-height: 1.55; }
+.emptyActions { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 10px; }

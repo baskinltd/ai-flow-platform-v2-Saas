@@ -2,25 +2,36 @@ import type { NextConfig } from "next";
 
 const isDevelopment = process.env.NODE_ENV === "development";
 
-const securityHeaders = [
+const baseSecurityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
-  {
-    key: "Content-Security-Policy",
-    value: [
-      "default-src 'self'",
-      "img-src 'self' data: blob:",
-      "font-src 'self'",
-      "style-src 'self' 'unsafe-inline'",
-      `script-src 'self' 'unsafe-inline'${isDevelopment ? " 'unsafe-eval'" : ""}`,
-      "connect-src 'self'",
-      "frame-ancestors 'none'",
-      "base-uri 'self'",
-      "form-action 'self'",
-    ].join("; "),
-  },
+];
+
+function buildCsp(frameAncestors: string) {
+  return [
+    "default-src 'self'",
+    "img-src 'self' data: blob:",
+    "font-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    `script-src 'self' 'unsafe-inline'${isDevelopment ? " 'unsafe-eval'" : ""}`,
+    "connect-src 'self'",
+    `frame-ancestors ${frameAncestors}`,
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join("; ");
+}
+
+const appSecurityHeaders = [
+  ...baseSecurityHeaders,
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Content-Security-Policy", value: buildCsp("'none'") },
+];
+
+const embedSecurityHeaders = [
+  ...baseSecurityHeaders,
+  { key: "Content-Security-Policy", value: buildCsp("*") },
 ];
 
 const nextConfig: NextConfig = {
@@ -29,7 +40,11 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["ffmpeg-static"],
   turbopack: { root: process.cwd() },
   async headers() {
-    return [{ source: "/(.*)", headers: securityHeaders }];
+    return [
+      { source: "/embed", headers: embedSecurityHeaders },
+      { source: "/embed/:path*", headers: embedSecurityHeaders },
+      { source: "/((?!embed(?:/|$)).*)", headers: appSecurityHeaders },
+    ];
   },
 };
 

@@ -18,7 +18,6 @@ import s from "./mascot.module.css";
  * short cycle. Give it only flo.png and it falls back to a nod.
  */
 const REST = "/flo/flo.png";
-const TALK = "/flo/flo-talking.png";
 
 export function Mascot({
   mood = "idle",
@@ -26,16 +25,16 @@ export function Mascot({
   className,
   open,
   onClick,
+  decorative = false,
 }: {
   mood?: Mood;
   size?: number;
   className?: string;
   open?: boolean;
   onClick?: () => void;
+  decorative?: boolean;
 }) {
   const [art, setArt] = useState<"unknown" | "yes" | "no">("unknown");
-  const [hasTalkFrame, setHasTalkFrame] = useState(false);
-  const [talkFrame, setTalkFrame] = useState(false);
   const [idlePose, setIdlePose] = useState<"rest" | "curious" | "greeting">("rest");
   const [celebrating, setCelebrating] = useState(false);
 
@@ -46,27 +45,10 @@ export function Mascot({
     probe.onerror = () => live && setArt("no");
     probe.src = REST;
 
-    // The second frame is optional. Without it Flo still breathes and nods; he
-    // just does not open his mouth. Treating it as required would hide him
-    // entirely over one missing file.
-    const mouth = new Image();
-    mouth.onload = () => live && setHasTalkFrame(true);
-    mouth.src = TALK;
-
     return () => {
       live = false;
     };
   }, []);
-
-  // the two-frame mouth, only while the voice is actually running
-  useEffect(() => {
-    if (mood !== "speaking" || art !== "yes" || !hasTalkFrame) {
-      setTalkFrame(false);
-      return;
-    }
-    const timer = window.setInterval(() => setTalkFrame((f) => !f), 165);
-    return () => window.clearInterval(timer);
-  }, [mood, art, hasTalkFrame]);
 
   // A small pose change keeps Flo from reading as a static sticker while the
   // chat is waiting. The actual image stays crisp; CSS supplies the motion.
@@ -89,6 +71,8 @@ export function Mascot({
     onClick();
   };
 
+  const interactive = Boolean(onClick) && !decorative;
+
   return (
     <span
       className={[s.mascot, className].filter(Boolean).join(" ")}
@@ -98,14 +82,15 @@ export function Mascot({
       data-open={open ? "true" : "false"}
       data-pending={art === "unknown" ? "true" : undefined}
       style={{ width: Math.round(size * 0.72), height: size }}
-      onClick={react}
-      role={onClick ? "button" : undefined}
-      tabIndex={onClick ? 0 : undefined}
-      onKeyDown={onClick ? (e) => (e.key === "Enter" || e.key === " ") && react() : undefined}
-      aria-label={onClick ? "Open the chat with Flo" : undefined}
+      onClick={onClick ? react : undefined}
+      role={interactive ? "button" : undefined}
+      tabIndex={interactive ? 0 : undefined}
+      onKeyDown={interactive ? (e) => (e.key === "Enter" || e.key === " ") && react() : undefined}
+      aria-label={interactive ? "Open the chat with Flo" : undefined}
+      aria-hidden={decorative ? true : undefined}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={talkFrame && hasTalkFrame ? TALK : REST} alt="" draggable={false} onError={() => setArt("no")} />
+      <img src={REST} alt="" draggable={false} onError={() => setArt("no")} />
     </span>
   );
 }

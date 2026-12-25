@@ -21,15 +21,52 @@ type Data = {
 
 export function OverviewClient() {
   const [data, setData] = useState<Data | null>(null);
+  const [status, setStatus] = useState<"loading" | "ready" | "unauth" | "error">("loading");
 
   useEffect(() => {
+    let active = true;
     (async () => {
-      const response = await fetch("/api/overview");
-      if (response.ok) setData(await response.json());
+      try {
+        const response = await fetch("/api/overview");
+        if (!active) return;
+        if (response.status === 401) {
+          setStatus("unauth");
+          return;
+        }
+        if (!response.ok) {
+          setStatus("error");
+          return;
+        }
+        setData(await response.json());
+        setStatus("ready");
+      } catch {
+        if (active) setStatus("error");
+      }
     })();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  if (!data) return <p className={s.muted}>Loading…</p>;
+  if (status === "loading") return <p className={s.muted}>Loading…</p>;
+
+  if (status === "unauth" || !data) {
+    return (
+      <div className={s.wrap}>
+        <section className={s.emptyState}>
+          <h2>{status === "unauth" ? "Sign in to view your workspace overview" : "Could not load overview"}</h2>
+          <p className={s.muted}>
+            {status === "unauth"
+              ? "See setup progress, latest leads, scheduled posts, upcoming bookings, and live workspace activity once signed in."
+              : "Something went wrong while loading your workspace summary. Try signing in again or refreshing the page."}
+          </p>
+          <div className={s.emptyActions}>
+            <Link href="/login" className="btn btn-sm">Sign in</Link>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   const tiles = [
     { label: "Leads", value: data.totals.leads, href: "/leads" },

@@ -63,9 +63,10 @@ export function SalesChat() {
     talking || typing ? "speaking" : loading ? "thinking" : open ? "listening" : "idle";
 
   // The line he is on right now, trimmed to something that fits beside him.
+  // Only show the speech bubble while open and actively speaking/typing so it
+  // never collides with or duplicates the closed-state teaser button.
   const lastAgent = [...messages].reverse().find((m) => m.role === "agent")?.text;
-  const said =
-    typing || (talking ? lastAgent : null) || (!open ? teaser : null) || null;
+  const said = open ? typing || (talking ? lastAgent : null) : null;
 
   // restore the previous visit
   useEffect(() => {
@@ -243,13 +244,14 @@ export function SalesChat() {
         </button>
       )}
 
-      {/* Flo stands on the button when shut and on the panel's top edge when
-          open, so he stays in view and keeps talking either way */}
-      <Mascot className={s.flo} mood={mood} size={190} open={open} onClick={launch} />
+      {/* Flo stands above the launcher when shut and perches on the panel's
+          top-left edge when open, clear of the header buttons and navbar.
+          Marked decorative for a11y so screen readers hit one launcher button. */}
+      <Mascot className={s.flo} mood={mood} size={140} open={open} onClick={launch} decorative />
 
-      {/* what he is saying, next to him, so it reads as him speaking */}
-      {said && (
-        <p className={s.bubble} data-open={open} aria-hidden="true">{said}</p>
+      {/* what he is saying, next to him on wide screens when open */}
+      {said && open && (
+        <p className={s.bubble} data-open="true" aria-hidden="true">{said}</p>
       )}
 
       <button

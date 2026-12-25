@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Buildings, CalendarCheck, MegaphoneSimple, Robot, FloppyDisk } from "@phosphor-icons/react";
 import { INDUSTRIES, TONES, GOALS, DAY_KEYS, type DayKey, type Settings } from "@/lib/settings/options";
 import s from "./settings.module.css";
@@ -21,15 +22,38 @@ const ZONES = [
 
 export function SettingsForm({ canEdit }: { canEdit: boolean }) {
   const [settings, setSettings] = useState<Settings | null>(null);
+  const [status, setStatus] = useState<"loading" | "ready" | "unauth" | "error">("loading");
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState("");
 
   useEffect(() => {
+    let active = true;
     (async () => {
-      const response = await fetch("/api/settings");
-      const data = await response.json();
-      setSettings(data.settings);
+      try {
+        const response = await fetch("/api/settings");
+        if (!active) return;
+        if (response.status === 401) {
+          setStatus("unauth");
+          return;
+        }
+        if (!response.ok) {
+          setStatus("error");
+          return;
+        }
+        const data = await response.json();
+        if (!data?.settings) {
+          setStatus("error");
+          return;
+        }
+        setSettings(data.settings);
+        setStatus("ready");
+      } catch {
+        if (active) setStatus("error");
+      }
     })();
+    return () => {
+      active = false;
+    };
   }, []);
 
   function set<K extends keyof Settings>(key: K, value: Settings[K]) {
@@ -59,7 +83,23 @@ export function SettingsForm({ canEdit }: { canEdit: boolean }) {
     if (response.ok) setSettings(data.settings);
   }
 
-  if (!settings) return <p className={s.muted}>Loading…</p>;
+  if (status === "loading") return <p className={s.muted}>Loading…</p>;
+
+  if (status === "unauth" || !settings) {
+    return (
+      <section className={s.emptyState}>
+        <h2>{status === "unauth" ? "Sign in to configure your assistant" : "Could not load settings"}</h2>
+        <p className={s.emptyText}>
+          {status === "unauth"
+            ? "Edit your company profile, assistant tone, business description, opening hours, and automated posting schedule once signed in."
+            : "Something went wrong while loading your settings. Try signing in again or refreshing the page."}
+        </p>
+        <div className={s.emptyActions}>
+          <Link href="/login" className="btn btn-sm">Sign in</Link>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <form className={s.board} onSubmit={save}>

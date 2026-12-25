@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import s from "./analytics.module.css";
 
 type Data = {
@@ -53,15 +54,52 @@ function Split({ title, rows }: { title: string; rows: Record<string, number> })
 
 export function AnalyticsClient() {
   const [data, setData] = useState<Data | null>(null);
+  const [status, setStatus] = useState<"loading" | "ready" | "unauth" | "error">("loading");
 
   useEffect(() => {
+    let active = true;
     (async () => {
-      const response = await fetch("/api/analytics");
-      if (response.ok) setData(await response.json());
+      try {
+        const response = await fetch("/api/analytics");
+        if (!active) return;
+        if (response.status === 401) {
+          setStatus("unauth");
+          return;
+        }
+        if (!response.ok) {
+          setStatus("error");
+          return;
+        }
+        setData(await response.json());
+        setStatus("ready");
+      } catch {
+        if (active) setStatus("error");
+      }
     })();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  if (!data) return <p className={s.muted}>Loading…</p>;
+  if (status === "loading") return <p className={s.muted}>Loading…</p>;
+
+  if (status === "unauth" || !data) {
+    return (
+      <div className={s.wrap}>
+        <section className={s.emptyState}>
+          <h2>{status === "unauth" ? "Sign in to view workspace analytics" : "Could not load analytics"}</h2>
+          <p className={s.muted}>
+            {status === "unauth"
+              ? "Track lead volume, conversion rate, paid bookings, revenue, and published posts across all connected channels."
+              : "Something went wrong while loading your analytics. Try signing in again or refreshing the page."}
+          </p>
+          <div className={s.emptyActions}>
+            <Link href="/login" className="btn btn-sm">Sign in</Link>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   const { totals } = data;
   const tiles = [

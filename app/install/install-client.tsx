@@ -1,10 +1,34 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle, Copy, Globe, ArrowClockwise, PaperPlaneTilt, Warning } from "@phosphor-icons/react";
+import {
+  CheckCircle,
+  Copy,
+  DownloadSimple,
+  Globe,
+  ArrowClockwise,
+  PaperPlaneTilt,
+  Warning,
+} from "@phosphor-icons/react";
 import s from "./install.module.css";
 
-const GUIDES = [
+type Guide = {
+  id: string;
+  label: string;
+  time: string;
+  download?: {
+    href: string;
+    label: string;
+    note: string;
+  };
+  primaryTitle?: string;
+  steps: string[];
+  altTitle?: string;
+  altSteps?: string[];
+  gotcha: string;
+};
+
+const GUIDES: Guide[] = [
   {
     id: "html",
     label: "Plain HTML",
@@ -21,30 +45,47 @@ const GUIDES = [
   {
     id: "wordpress",
     label: "WordPress",
-    time: "3 minutes",
+    time: "2 minutes",
+    download: {
+      href: "/downloads/ai-flow-wordpress-plugin.zip",
+      label: "Download WordPress plugin (.zip)",
+      note: "Official AI FLOW WordPress plugin — zero theme edits, survives theme updates.",
+    },
+    primaryTitle: "Option 1: Upload the AI FLOW WordPress plugin (recommended)",
     steps: [
-      "Sign in to the admin area at yoursite.com/wp-admin.",
-      "Go to Plugins, then Add New Plugin, and search for WPCode.",
-      "Press Install Now on WPCode, then Activate.",
-      "In the left menu open Code Snippets, then Header & Footer.",
-      "Paste the snippet into the Footer box, not the Header box.",
-      "Press Save Changes at the top of the page.",
+      "Download ai-flow-wordpress-plugin.zip using the button above.",
+      "Sign in to your WordPress admin at yoursite.com/wp-admin.",
+      "Go to Plugins → Add New → Upload Plugin, select the ZIP file, and click Install Now, then Activate.",
+      "Open Settings → AI FLOW in the left menu.",
+      "Paste your Company ID (and confirm the Platform URL), then click Save Changes.",
+    ],
+    altTitle: "Option 2: Paste the 1-line snippet with WPCode",
+    altSteps: [
+      "Go to Plugins → Add New Plugin, install and activate WPCode.",
+      "In the left menu open Code Snippets → Header & Footer.",
+      "Paste the snippet above into the Footer box (not the Header box) and click Save Changes.",
     ],
     gotcha: "Do not edit theme files directly. A theme update wipes those changes, and the widget disappears with them.",
   },
   {
     id: "shopify",
     label: "Shopify",
-    time: "4 minutes",
+    time: "3 minutes",
+    primaryTitle: "Option 1: Shopify Theme App Embed (no code edits)",
     steps: [
-      "In the admin open Online Store, then Themes.",
-      "On your live theme press the three dots button, then Edit code.",
-      "In the Layout folder on the left open theme.liquid.",
-      "Press Ctrl+F, or Cmd+F on a Mac, and search for </body>.",
-      "Paste the snippet on the line directly above </body>.",
-      "Press Save in the top right corner.",
+      "Install the AI FLOW Chat & Booking app on your Shopify store.",
+      "In Shopify admin open Online Store → Themes, then click Customize on your live theme.",
+      "Open the App embeds panel in the left sidebar and switch on AI FLOW Chat Widget.",
+      "Paste your Company ID and verify the Platform URL, then click Save.",
     ],
-    gotcha: "This one edits a theme file, so duplicate the theme first: three dots, Duplicate. If anything goes wrong, switch back to the copy.",
+    altTitle: "Option 2: Paste the 1-line snippet in theme.liquid",
+    altSteps: [
+      "In Shopify admin open Online Store → Themes, click the three dots on your live theme, then Edit code.",
+      "In the Layout folder on the left open theme.liquid.",
+      "Press Ctrl+F (or Cmd+F on Mac) and search for </body>.",
+      "Paste the snippet on the line directly above </body> and click Save.",
+    ],
+    gotcha: "If you use Option 2 (editing theme.liquid), duplicate your theme first (three dots → Duplicate) so you have a clean backup.",
   },
   {
     id: "wix",
@@ -176,9 +217,29 @@ export function InstallClient({ companyId, origin }: { companyId: string; origin
         </div>
         <div className={s.guide}>
           <p className={s.time}>About {guide.time}</p>
+          {guide.download && (
+            <div className={s.downloadCard}>
+              <div>
+                <b>Ready-made plugin package</b>
+                <p className={s.muted}>{guide.download.note}</p>
+              </div>
+              <a href={guide.download.href} download className="btn btn-sm">
+                <DownloadSimple weight="bold" /> {guide.download.label}
+              </a>
+            </div>
+          )}
+          {guide.primaryTitle && <h3 className={s.optionTitle}>{guide.primaryTitle}</h3>}
           <ol className={s.steps}>
             {guide.steps.map((step) => <li key={step}>{step}</li>)}
           </ol>
+          {guide.altSteps && guide.altSteps.length > 0 && (
+            <div className={s.altSection}>
+              {guide.altTitle && <h3 className={s.optionTitle}>{guide.altTitle}</h3>}
+              <ol className={s.steps}>
+                {guide.altSteps.map((step) => <li key={step}>{step}</li>)}
+              </ol>
+            </div>
+          )}
           <p className={s.gotcha}><Warning size={17} weight="fill" /> {guide.gotcha}</p>
         </div>
 

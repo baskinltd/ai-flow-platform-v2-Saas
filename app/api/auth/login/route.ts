@@ -2,10 +2,18 @@ import { NextResponse } from "next/server";
 import { setSession } from "@/lib/session";
 import { verifyAccount } from "@/lib/accounts/store";
 import { workspaceFor } from "@/lib/workspace/store";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(request: Request) {
+  const limit = checkRateLimit(request, "auth-login", { limit: 15, windowMs: 15 * 60_000 });
+  if (!limit.ok) {
+    return NextResponse.json(
+      { message: "Too many sign-in attempts. Please wait a few minutes and try again." },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfter) } },
+    );
+  }
   let body: unknown;
   try {
     body = await request.json();

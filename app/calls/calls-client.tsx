@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { ArrowClockwise, Check, Phone, PlusCircle, Sparkle, Warning } from "@phosphor-icons/react";
 import { OUTCOMES, OUTCOME_LABEL, type Call, type Outcome } from "@/lib/calls/types";
 import s from "./calls.module.css";
@@ -16,23 +17,58 @@ type Payload = {
 
 export function CallsClient({ signedIn }: { signedIn: boolean }) {
   const [data, setData] = useState<Payload | null>(null);
+  const [status, setStatus] = useState<"loading" | "ready" | "unauth" | "error">(signedIn ? "loading" : "unauth");
   const [busy, setBusy] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
 
   const load = useCallback(async () => {
-    const response = await fetch("/api/calls", { cache: "no-store" });
-    if (response.ok) setData((await response.json()) as Payload);
+    try {
+      const response = await fetch("/api/calls", { cache: "no-store" });
+      if (response.status === 401) {
+        setStatus("unauth");
+        return;
+      }
+      if (!response.ok) {
+        setStatus("error");
+        return;
+      }
+      setData((await response.json()) as Payload);
+      setStatus("ready");
+    } catch {
+      setStatus("error");
+    }
   }, []);
 
   useEffect(() => {
     if (signedIn) void load();
   }, [signedIn, load]);
 
-  if (!signedIn) {
-    return <p className={s.empty}>Sign in to see who is waiting for a call.</p>;
+  if (!signedIn || status === "unauth") {
+    return (
+      <section className={`panel ${s.emptyState}`}>
+        <h2>Sign in to see who is waiting for a call</h2>
+        <p className={s.empty}>
+          View leads who left a phone number, generate AI call briefs from their conversation, and log outcomes.
+        </p>
+        <div className={s.emptyActions}>
+          <Link href="/login" className="btn btn-sm">Sign in</Link>
+        </div>
+      </section>
+    );
   }
-  if (!data) return <p className={s.empty}>Loading…</p>;
+  if (status === "loading") return <p className={s.empty}>Loading…</p>;
+  if (status === "error" || !data) {
+    return (
+      <section className={`panel ${s.emptyState}`}>
+        <h2>Could not load calls</h2>
+        <p className={s.empty}>Something went wrong while loading your call queue. Try signing in again or refreshing.</p>
+        <div className={s.emptyActions}>
+          <Link href="/login" className="btn btn-sm">Sign in</Link>
+        </div>
+      </section>
+    );
+  }
 
   async function queue(lead: Queueable) {
     setBusy(lead.id);

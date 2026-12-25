@@ -7,10 +7,19 @@ import { previewConversation } from "@/lib/email/preview";
 import { enrol } from "@/lib/email/sequence";
 import { captureLead } from "@/lib/leads/store";
 import { publicUrl } from "@/lib/public-url";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(request: Request) {
+  const limit = checkRateLimit(request, "demo", { limit: 8, windowMs: 15 * 60_000 });
+  if (!limit.ok) {
+    return NextResponse.json(
+      { message: "Too many demo requests. Please try again in a few minutes." },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfter) } },
+    );
+  }
+
   const contentLength = Number(request.headers.get("content-length") || 0);
   if (contentLength > 8_000) return NextResponse.json({ message: "Request is too large." }, { status: 413 });
 
