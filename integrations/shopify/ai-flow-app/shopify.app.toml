@@ -2,7 +2,7 @@
 # Run `shopify app config link` to attach your Partner Dashboard client_id before deploying.
 
 name = "AI FLOW Chat & Booking"
-application_url = "https://ai-flow-platform-v2-saas.onrender.com"
+application_url = "https://www.aiflow.today"
 embedded = false
 
 [build]
@@ -17,5 +17,5 @@ api_version = "2025-01"
 
 [auth]
 redirect_urls = [
-  "https://ai-flow-platform-v2-saas.onrender.com/install"
+  "https://www.aiflow.today/install"
 ]

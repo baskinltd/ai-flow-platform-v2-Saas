@@ -26,8 +26,8 @@ integrations/shopify/ai-flow-app/
 
 1. Sign in to the **Shopify Partner Dashboard** and click **Apps → Create app → Create app manually**.
 2. Name the app **AI FLOW Chat & Booking**.
-3. Set the **App URL** to your live AI FLOW URL (default: `https://ai-flow-platform-v2-saas.onrender.com`, or your custom domain such as `https://aiflow.forum`).
-4. Under **Allowed redirection URL(s)**, add `https://ai-flow-platform-v2-saas.onrender.com/install`.
+3. Set the **App URL** to your live AI FLOW URL (default: `https://www.aiflow.today`).
+4. Under **Allowed redirection URL(s)**, add `https://www.aiflow.today/install`.
 
 ## Step 2: Link and Deploy with Shopify CLI
 

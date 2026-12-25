@@ -24,7 +24,7 @@ AI FLOW puts an AI sales and support agent on your WordPress website that answer
 
 **External Service Notice:**
 
-This plugin connects your WordPress site to the AI FLOW platform (default: `https://ai-flow-platform-v2-saas.onrender.com`, configurable under Settings → AI FLOW) to load `widget.js` and power the interactive chat and booking iframe. Visitor chat messages and contact details submitted in the widget are transmitted to your AI FLOW workspace in accordance with the AI FLOW Privacy Policy (`https://aiflow.forum/privacy`) and Terms of Service (`https://aiflow.forum/terms`).
+This plugin connects your WordPress site to the AI FLOW platform (default: `https://www.aiflow.today`, configurable under Settings → AI FLOW) to load `widget.js` and power the interactive chat and booking iframe. Visitor chat messages and contact details submitted in the widget are transmitted to your AI FLOW workspace in accordance with the AI FLOW Privacy Policy (`https://www.aiflow.today/privacy`) and Terms of Service (`https://www.aiflow.today/terms`).
 
 == Installation ==
 
@@ -47,7 +47,7 @@ No. The widget script is enqueued cleanly via WordPress hooks (`wp_enqueue_scrip
 
 = Can I use a custom AI FLOW domain? =
 
-Yes. Under **Settings → AI FLOW**, update the **Platform URL** field to your custom AI FLOW origin (for example `https://aiflow.forum`).
+Yes. Under **Settings → AI FLOW**, update the **Platform URL** field to your custom AI FLOW origin (for example `https://aiflow.today`).
 
 = Does it slow down my site? =
 
