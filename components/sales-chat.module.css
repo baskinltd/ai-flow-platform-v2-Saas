@@ -1,6 +1,6 @@
 .root {
   --panel-w: min(390px, calc(100vw - 32px));
-  --panel-h: clamp(240px, calc(100dvh - 276px), 490px);
+  --panel-h: clamp(320px, calc(100dvh - 188px), 540px);
   position: relative;
   z-index: 100;
 }
@@ -61,43 +61,36 @@
   z-index: 61;
   width: var(--panel-w);
   height: var(--panel-h);
+  max-height: calc(100dvh - 176px);
   border: 1px solid var(--line);
   border-radius: var(--r-panel);
   background: var(--surface);
   display: grid;
-  grid-template-rows: auto 1fr auto auto;
+  grid-template-rows: auto 1fr auto auto auto;
   overflow: hidden;
   box-shadow: 0 24px 70px rgba(0, 0, 0, .6);
   animation: pop .26s var(--ease) both;
 }
 
 .head {
-  min-height: 68px;
-  padding: 12px 12px 12px 14px;
+  min-height: 70px;
+  padding: 11px 12px 11px 14px;
   border-bottom: 1px solid var(--line);
   background: var(--surface-high);
   display: flex;
   align-items: center;
-  gap: 11px;
-}
-
-.headAvatar {
-  width: 40px;
-  height: 40px;
-  flex: none;
-  border-radius: 11px;
-  background: var(--accent-grad);
-  color: var(--accent-contrast);
-  display: grid;
-  place-items: center;
-  font-size: 13px;
-  font-weight: 760;
-  letter-spacing: .02em;
+  gap: 12px;
 }
 
 .who { min-width: 0; flex: 1; display: grid; gap: 2px; }
 .who b { font-size: 15px; letter-spacing: -.02em; }
-.who small { font-size: 12px; color: var(--muted); }
+.who small {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 .head button {
   width: 36px;
@@ -109,13 +102,14 @@
   color: var(--muted);
   display: grid;
   place-items: center;
+  cursor: pointer;
 }
 
 .head button:hover { background: var(--surface-soft); color: var(--text); }
 
 /* --- log --------------------------------------------------------------- */
 .log {
-  padding: 18px;
+  padding: 16px 18px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -134,6 +128,7 @@
   color: var(--text);
   align-self: flex-start;
   border-bottom-left-radius: 5px;
+  white-space: pre-wrap;
 }
 
 .log p[data-role="customer"] {
@@ -170,6 +165,37 @@
 
 @keyframes bounce { 50% { opacity: .35; transform: translateY(-3px); } }
 
+/* --- quick interactive prompt chips ------------------------------------ */
+.chips {
+  display: flex;
+  gap: 6px;
+  padding: 4px 14px 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.chips::-webkit-scrollbar { display: none; }
+
+.chip {
+  flex: none;
+  padding: 6px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface-soft);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 560;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color .16s var(--ease), background .16s var(--ease), transform .14s var(--ease);
+}
+
+.chip:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface-soft));
+  transform: translateY(-1px);
+}
+
 /* --- composer ---------------------------------------------------------- */
 .form {
   margin: 0 14px;
@@ -204,12 +230,13 @@
   color: var(--accent-contrast);
   display: grid;
   place-items: center;
+  cursor: pointer;
 }
 
-.form button:disabled { opacity: .5; cursor: wait; }
+.form button:disabled { opacity: .45; cursor: not-allowed; }
 
 .disclaimer {
-  padding: 10px 16px 14px;
+  padding: 9px 16px 12px;
   color: var(--muted);
   font-size: 11px;
   text-align: center;
@@ -221,31 +248,28 @@
   .launcher, .flo { transition: none; }
 }
 
-/* --- Flo's two perches ------------------------------------------------- */
+/* --- Flo standing beside the launcher (closed) or beside the bottom-left
+   of the chat panel (open on wide desktop) — NEVER near the top header --- */
 .flo {
   position: fixed;
   right: 8px;
   bottom: 72px;
   z-index: 62;
-  transition: bottom .35s var(--ease), right .35s var(--ease), width .35s var(--ease), height .35s var(--ease);
+  transition: bottom .35s var(--ease), right .35s var(--ease), opacity .25s var(--ease);
 }
 
-/* Perched on the panel's top-left edge, clear of the voice/close buttons on
-   the right and below the 72px sticky masthead. */
 .flo[data-open="true"] {
-  width: 72px !important;
-  height: 100px !important;
-  bottom: calc(90px + var(--panel-h) - 6px);
-  right: calc(24px + var(--panel-w) - 86px);
+  bottom: 24px;
+  right: calc(24px + var(--panel-w) + 12px);
 }
 
-/* --- what he is saying, beside him on wide screens while open ----------- */
+/* Speech bubble above Flo on wide desktop while open */
 .bubble {
   position: fixed;
-  right: calc(24px + var(--panel-w) + 14px);
-  bottom: calc(90px + var(--panel-h) + 8px);
+  right: calc(24px + var(--panel-w) + 12px);
+  bottom: 168px;
   z-index: 62;
-  max-width: 240px;
+  max-width: 230px;
   margin: 0;
   padding: 11px 14px;
   border: 1px solid var(--line);
@@ -264,8 +288,13 @@
   to   { opacity: 1; transform: none; }
 }
 
-@media (max-width: 1099px) {
-  .bubble { display: none; }
+/* On <1024px, when chat is open Flo lives inside the chat header as an
+   interactive Dalmatian portrait — guaranteeing zero overlap with the top nav. */
+@media (max-width: 1023px) {
+  .flo[data-open="true"],
+  .bubble {
+    display: none;
+  }
 }
 
 @media (max-width: 900px) {
@@ -287,17 +316,11 @@
 @media (max-width: 560px) {
   .root {
     --panel-w: calc(100vw - 24px);
-    --panel-h: clamp(240px, calc(100dvh - 250px), 460px);
+    --panel-h: clamp(300px, calc(100dvh - 168px), 500px);
   }
   .launcher { right: 12px; bottom: 12px; width: 54px; height: 54px; }
-  .panel { right: 12px; bottom: 78px; }
+  .panel { right: 12px; bottom: 76px; max-height: calc(100dvh - 160px); }
   .flo { right: 6px; bottom: 62px; width: 62px !important; height: 86px !important; }
-  .flo[data-open="true"] {
-    width: 64px !important;
-    height: 88px !important;
-    bottom: calc(78px + var(--panel-h) - 6px);
-    right: calc(12px + var(--panel-w) - 76px);
-  }
   .teaser {
     right: 76px;
     bottom: 14px;
