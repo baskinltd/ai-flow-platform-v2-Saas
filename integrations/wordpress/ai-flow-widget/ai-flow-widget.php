@@ -1,13 +1,13 @@
 <?php
 /**
  * Plugin Name:       AI FLOW Chat & Booking Widget
- * Plugin URI:        https://www.aiflow.today
+ * Plugin URI:        https://www.aiflow.today/install
  * Description:       Adds the AI FLOW sales, lead capture, and appointment booking chat widget to your WordPress site in one minute.
  * Version:           1.0.0
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            AI FLOW
- * Author URI:        https://www.aiflow.today
+ * Author URI:        https://www.aiflow.today/about
  * License:           GPLv2 or later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain:       ai-flow-widget

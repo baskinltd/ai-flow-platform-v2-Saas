@@ -1,5 +1,5 @@
 === AI FLOW Chat & Booking Widget ===
-Contributors: aiflow
+Contributors: enimi25
 Tags: ai chat, live chat, lead capture, appointment booking, customer support
 Requires at least: 5.8
 Tested up to: 6.7
