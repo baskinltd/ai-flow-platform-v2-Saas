@@ -21,6 +21,7 @@ const LOGIN_SCOPES = [
 const CALENDAR_SCOPES = [
   ...LOGIN_SCOPES,
   "https://www.googleapis.com/auth/calendar.events",
+  "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
 ];
 
 export class GoogleNotConfigured extends Error {

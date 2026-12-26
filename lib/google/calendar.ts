@@ -56,12 +56,44 @@ export async function listCalendars(ownerEmail: string) {
   const response = await fetch(`${CAL}/users/me/calendarList?minAccessRole=writer`, {
     headers: { Authorization: `Bearer ${access_token}` },
   });
-  const payload = await response.json();
-  if (!response.ok) throw new Error(payload?.error?.message ?? "Google would not list the calendars.");
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    // calendar.events allows writing to the primary calendar even without calendarList scope.
+    const msg = String(payload?.error?.message ?? "");
+    if (response.status === 403 && /insufficient|scope|permission/i.test(msg)) {
+      return {
+        chosen: grant.calendarId ?? "primary",
+        calendars: [
+          {
+            id: "primary",
+            summary: `${ownerEmail} (Primary calendar)`,
+            primary: true,
+            accessRole: "owner",
+          },
+        ],
+      };
+    }
+    throw new Error(msg || "Google would not list the calendars.");
+  }
+
+  const items = Array.isArray(payload.items) ? (payload.items as CalendarChoice[]) : [];
+  if (!items.length) {
+    return {
+      chosen: grant.calendarId ?? "primary",
+      calendars: [
+        {
+          id: "primary",
+          summary: `${ownerEmail} (Primary calendar)`,
+          primary: true,
+          accessRole: "owner",
+        },
+      ],
+    };
+  }
 
   return {
     chosen: grant.calendarId ?? null,
-    calendars: (payload.items as CalendarChoice[]).map((item) => ({
+    calendars: items.map((item) => ({
       id: item.id,
       summary: item.summary,
       primary: item.primary,
