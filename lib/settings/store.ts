@@ -13,6 +13,7 @@ export function defaults(companyId: string): Settings {
     website: "",
     phone: "",
     assistantName: "Flo",
+    ttsVoice: "Aoede",
     tone: TONES[0],
     goal: GOALS[0],
     welcome: "Hi. What can I help you with today?",

@@ -13,6 +13,15 @@ export const INDUSTRIES = [
 
 export const TONES = ["Friendly", "Direct", "Formal", "Warm"] as const;
 export const GOALS = ["Capture leads", "Book appointments", "Answer questions", "Qualify and hand over"] as const;
+export const VOICE_OPTIONS = [
+  { id: "Aoede", label: "Aoede — Gentle, warm female (Recommended)" },
+  { id: "Leda", label: "Leda — Soft, youthful friendly female" },
+  { id: "Kore", label: "Kore — Clear, calm female" },
+  { id: "Puck", label: "Puck — Playful, friendly male" },
+  { id: "Charon", label: "Charon — Warm, confident male" },
+  { id: "Fenrir", label: "Fenrir — Lively, energetic male" },
+  { id: "Enceladus", label: "Enceladus — Soft, calm male" },
+] as const;
 
 /** Wall-clock opening times for one day, or null when the business is shut. */
 export type DayHours = { open: string; close: string } | null;
@@ -42,6 +51,8 @@ export type Settings = {
   website: string;
   phone: string;
   assistantName: string;
+  /** Studio Gemini neural voice name (e.g. Aoede, Leda, Kore, Puck). */
+  ttsVoice?: string;
   tone: string;
   goal: string;
   welcome: string;

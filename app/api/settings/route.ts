@@ -82,6 +82,10 @@ export async function PUT(request: Request) {
     website: text(body.website, current.website, 200),
     phone: text(body.phone, current.phone, 40),
     assistantName: text(body.assistantName, current.assistantName, 40),
+    ttsVoice:
+      typeof body.ttsVoice === "string" && /^[A-Za-z]{2,24}$/.test(body.ttsVoice.trim())
+        ? body.ttsVoice.trim()
+        : (current.ttsVoice ?? "Aoede"),
     tone: text(body.tone, current.tone, 30),
     goal: text(body.goal, current.goal, 40),
     welcome: text(body.welcome, current.welcome, 300),

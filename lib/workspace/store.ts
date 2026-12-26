@@ -61,6 +61,11 @@ export async function workspaceById(companyId: string) {
   return (await readAll())[companyId] ?? null;
 }
 
+export async function workspaceByOwner(email: string) {
+  const clean = email.trim().toLowerCase();
+  return Object.values(await readAll()).find((w) => w.ownerEmail.toLowerCase() === clean) ?? null;
+}
+
 const RESERVED_IDS = new Set([
   "preview",
   "admin",

@@ -5,6 +5,8 @@ import { workspaceFor } from "@/lib/workspace/store";
 import { safeRecord } from "@/lib/activity";
 import { adoptPreviewRecords } from "@/lib/workspace/adopt";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { sendOnboardingEmail } from "@/lib/email/onboarding";
+import { publicUrl } from "@/lib/public-url";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -64,6 +66,13 @@ export async function POST(request: Request) {
     level: "success",
     title: "Workspace created",
     detail: account.email,
+  });
+
+  // Automatically email widget install + Stripe + Google Calendar setup guide
+  void sendOnboardingEmail({
+    to: account.email,
+    companyId: workspace.companyId,
+    origin: publicUrl("/", request).origin,
   });
 
   return NextResponse.json({ ok: true, role: account.role, companyId: workspace.companyId, adopted });

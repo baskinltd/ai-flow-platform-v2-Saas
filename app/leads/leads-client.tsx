@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowClockwise, EnvelopeSimple, Phone } from "@phosphor-icons/react";
+import { ArrowClockwise, DownloadSimple, EnvelopeSimple, Phone } from "@phosphor-icons/react";
 import s from "./leads.module.css";
 
 type Lead = {
@@ -28,6 +28,8 @@ export function LeadsClient({ canEdit }: { canEdit: boolean }) {
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [filter, setFilter] = useState<"all" | Lead["status"]>("all");
   const [loading, setLoading] = useState(true);
+  const [callingId, setCallingId] = useState<string | null>(null);
+  const [callNotice, setCallNotice] = useState("");
 
   const load = useCallback(async () => {
     const response = await fetch("/api/leads");
@@ -54,6 +56,33 @@ export function LeadsClient({ canEdit }: { canEdit: boolean }) {
     void load();
   }
 
+  async function queueAiCall(lead: Lead) {
+    if (!lead.phone || callingId) return;
+    setCallingId(lead.id);
+    setCallNotice("");
+    try {
+      const response = await fetch("/api/calls", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          leadId: lead.id,
+          phone: lead.phone,
+          name: lead.name || undefined,
+        }),
+      });
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      setCallNotice(
+        response.ok
+          ? `Call brief queued for ${lead.name || lead.phone} in /calls.`
+          : data.error || "Could not queue call.",
+      );
+    } catch {
+      setCallNotice("Could not reach server.");
+    } finally {
+      setCallingId(null);
+    }
+  }
+
   const shown = filter === "all" ? leads : leads.filter((lead) => lead.status === filter);
 
   return (
@@ -69,10 +98,17 @@ export function LeadsClient({ canEdit }: { canEdit: boolean }) {
             </button>
           ))}
         </div>
-        <button type="button" className={s.refresh} onClick={load} aria-label="Refresh">
-          <ArrowClockwise size={16} weight="bold" />
-        </button>
+        <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+          <a href="/api/leads?format=csv" download className="btn btn-ghost btn-sm">
+            <DownloadSimple size={15} weight="bold" /> Excel (.csv)
+          </a>
+          <button type="button" className={s.refresh} onClick={load} aria-label="Refresh">
+            <ArrowClockwise size={16} weight="bold" />
+          </button>
+        </div>
       </div>
+
+      {callNotice && <p className={s.muted} style={{ margin: "0 0 10px" }}>{callNotice}</p>}
 
       {loading ? (
         <p className={s.muted}>Loading…</p>
@@ -94,7 +130,22 @@ export function LeadsClient({ canEdit }: { canEdit: boolean }) {
                     <a href={`mailto:${lead.email}`}><EnvelopeSimple size={15} /> {lead.email}</a>
                   )}
                   {lead.phone && (
-                    <a href={`tel:${lead.phone.replace(/\s/g, "")}`}><Phone size={15} /> {lead.phone}</a>
+                    <>
+                      <a href={`tel:${lead.phone.replace(/\s/g, "")}`} className="btn btn-sm" style={{ padding: "5px 12px", fontSize: "12.5px" }}>
+                        <Phone size={14} weight="fill" /> Call {lead.phone}
+                      </a>
+                      {canEdit && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          style={{ padding: "5px 10px", fontSize: "12.5px" }}
+                          disabled={callingId === lead.id}
+                          onClick={() => void queueAiCall(lead)}
+                        >
+                          {callingId === lead.id ? "Queuing…" : "Queue AI Call"}
+                        </button>
+                      )}
+                    </>
                   )}
                 </div>
                 {lead.message && <p className={s.message}>{lead.message}</p>}

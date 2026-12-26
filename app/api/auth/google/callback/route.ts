@@ -6,6 +6,8 @@ import { workspaceFor } from "@/lib/workspace/store";
 import { roleForEmail } from "@/lib/accounts/admin";
 import { safeRecord } from "@/lib/activity";
 import { publicUrl } from "@/lib/public-url";
+import { sendOnboardingEmail } from "@/lib/email/onboarding";
+import { workspaceByOwner } from "@/lib/workspace/store";
 
 const STATE_COOKIE = "ai_flow_oauth_state";
 
@@ -46,10 +48,19 @@ export async function GET(request: Request) {
 
     // first sign in creates this customer's own workspace; platform admin always keeps admin role
     stage = "workspace";
+    const existedBefore = Boolean(await workspaceByOwner(profile.email));
     const workspace = await workspaceFor(profile.email);
     stage = "session";
     const role = roleForEmail(profile.email);
     await setSession({ email: profile.email, role, companyId: workspace.companyId });
+
+    if (!existedBefore) {
+      void sendOnboardingEmail({
+        to: profile.email,
+        companyId: workspace.companyId,
+        origin: publicUrl("/", request).origin,
+      });
+    }
 
     safeRecord({
       companyId: workspace.companyId,

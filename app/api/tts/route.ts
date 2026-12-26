@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getQuotaState } from "@/lib/billing/usage";
+import { getSettings } from "@/lib/settings/store";
+import { houseCompanyId } from "@/lib/workspace/store";
 
 const DALMATIAN_STYLE =
-  "Speak in a soft, warm, calm, reassuring male voice with smooth, natural conversational pacing — like a gentle, friendly talking companion named Flo. Pronounce every word cleanly in the exact language of the text below, never rushed, never loud, never robotic:";
+  "Read aloud in a gentle, warm, smiling, natural conversational voice in the exact language of the text below:";
 
 /** Wraps raw 16-bit mono PCM (24 kHz from Gemini TTS) in a standard RIFF WAV header. */
 function pcmToWav(pcm: Buffer, sampleRate = 24_000, channels = 1, bitsPerSample = 16): Buffer {
@@ -55,10 +57,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ message: "Invalid request." }, { status: 400 });
   }
 
-  const payload = body as { text?: unknown; lang?: unknown; companyId?: unknown };
+  const payload = body as { text?: unknown; lang?: unknown; companyId?: unknown; voice?: unknown };
   const text = typeof payload?.text === "string" ? payload.text.trim().slice(0, 400) : "";
   const lang = typeof payload?.lang === "string" ? payload.lang.toLowerCase() : "en-us";
   const companyId = typeof payload?.companyId === "string" ? payload.companyId.trim().slice(0, 80) : "";
+  const requestedVoice =
+    typeof payload?.voice === "string" && /^[A-Za-z]{2,24}$/.test(payload.voice.trim())
+      ? payload.voice.trim()
+      : "";
   if (!text) return new NextResponse(null, { status: 204 });
 
   // Allow studio neural voice whenever a Gemini key is available (50 replies/mo
@@ -76,18 +82,24 @@ export async function POST(request: Request) {
     }
   }
 
-  // 1. Google Gemini Native TTS — soft, warm multilingual male voice ("Enceladus" / "Puck")
+  // 1. Google Gemini Native TTS — gentle, warm multilingual studio voice (default: "Aoede")
   if (geminiKey) {
     try {
       const model = process.env.GEMINI_TTS_MODEL || "gemini-2.5-flash-preview-tts";
-      const voiceName = process.env.GEMINI_TTS_VOICE || "Enceladus";
+      let workspaceVoice = "";
+      if (!requestedVoice) {
+        const targetId = companyId || (await houseCompanyId().catch(() => "preview"));
+        const wsSettings = await getSettings(targetId).catch(() => null);
+        workspaceVoice = wsSettings?.ttsVoice || "";
+      }
+      const voiceName = requestedVoice || workspaceVoice || process.env.GEMINI_TTS_VOICE || "Aoede";
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            contents: [{ parts: [{ text: `${DALMATIAN_STYLE}\n${text}` }] }],
+            contents: [{ role: "user", parts: [{ text: `${DALMATIAN_STYLE}\n${text}` }] }],
             generationConfig: {
               responseModalities: ["AUDIO"],
               speechConfig: {
@@ -97,11 +109,14 @@ export async function POST(request: Request) {
               },
             },
           }),
-          signal: AbortSignal.timeout(14_000),
+          signal: AbortSignal.timeout(22_000),
         },
       );
 
-      if (res.ok) {
+      if (!res.ok) {
+        const errSnippet = await res.text().catch(() => "");
+        console.error("[tts/gemini] status:", res.status, errSnippet.slice(0, 200));
+      } else {
         const data = (await res.json()) as {
           candidates?: Array<{
             content?: { parts?: Array<{ inlineData?: { data?: string; mimeType?: string } }> };

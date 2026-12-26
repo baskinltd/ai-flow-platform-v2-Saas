@@ -110,8 +110,19 @@
 .mascot[data-pose="greeting"] img { transform: rotate(4deg) translate(2px, -5px) scale(1.04); }
 .mascot[data-pose="listening"] img { transform: rotate(-5deg) translate(-3px, -3px) scale(1.04); filter: brightness(1.05); }
 .mascot[data-pose="thinking"] img { transform: rotate(5deg) translate(2px, -2px) scale(.98); filter: saturate(.92); }
-.mascot[data-pose="speaking"] img { filter: saturate(1.12) brightness(1.06); }
+.mascot[data-pose="speaking"] img {
+  filter: saturate(1.15) brightness(1.07);
+  animation: floSpeak 0.42s cubic-bezier(.4, 0, .2, 1) infinite !important;
+}
 .mascot[data-pose="happy"] img { filter: saturate(1.16) brightness(1.08); }
+
+@keyframes floSpeak {
+  0%   { transform: translateY(0px) scaleX(1) scaleY(1) rotate(0deg); }
+  25%  { transform: translateY(-4px) scaleX(1.03) scaleY(0.95) rotate(-3deg); }
+  50%  { transform: translateY(-7px) scaleX(0.98) scaleY(1.05) rotate(2.5deg); }
+  75%  { transform: translateY(-3px) scaleX(1.02) scaleY(0.97) rotate(-1.5deg); }
+  100% { transform: translateY(0px) scaleX(1) scaleY(1) rotate(0deg); }
+}
 
 .avatar[data-pose="curious"] img { transform: scale(1.16) rotate(-5deg); }
 .avatar[data-pose="listening"] img { transform: scale(1.18) rotate(-4deg); }

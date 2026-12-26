@@ -406,6 +406,18 @@ export function InstallClient({ companyId: initialCompanyId, origin }: { company
         </form>
       </section>
 
+      <section className={s.panel}>
+        <h2>Step 2: Connect your own Stripe &amp; Google Calendar</h2>
+        <p className={s.muted} style={{ marginTop: 0 }}>
+          Every business connects its own Stripe account so customer payments go straight to your bank account with zero middleman:
+        </p>
+        <ol className={s.steps}>
+          <li>Create a free Stripe account at <a href="https://stripe.com" target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>stripe.com</a> and generate a Payment Link in <b>Stripe Dashboard → Payment Links</b>.</li>
+          <li>Open <Link href="/settings" style={{ textDecoration: "underline" }}>Settings → Stripe payments in chat</Link>, paste your Payment Link, and enable <b>Hold slot &amp; require Stripe payment</b> if you want payment before booking confirmation.</li>
+          <li>Open <Link href="/calendar" style={{ textDecoration: "underline" }}>Calendar → Connect</Link> so Flo checks your busy events in Google Calendar and books confirmed clients automatically.</li>
+        </ol>
+      </section>
+
       <section className={s.panel} data-live={install?.installed || undefined}>
         <div className={s.checkHead}>
           <h2>Is it live?</h2>

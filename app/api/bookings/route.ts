@@ -4,6 +4,8 @@ import { listBookings, releaseExpired } from "@/lib/booking/store";
 import { isStripeReady } from "@/lib/booking/stripe";
 import { grantFor } from "@/lib/google/oauth";
 import { isGoogleReady } from "@/lib/google/oauth";
+import { isPlatformAdmin } from "@/lib/accounts/admin";
+import { adoptPreviewRecords } from "@/lib/workspace/adopt";
 
 export async function GET() {
   const session = await getSession();
@@ -11,6 +13,9 @@ export async function GET() {
   if (!companyId) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
 
   await releaseExpired();
+  if (isPlatformAdmin(session.email)) {
+    await adoptPreviewRecords(companyId).catch(() => 0);
+  }
   const bookings = await listBookings(companyId);
   const now = new Date();
 

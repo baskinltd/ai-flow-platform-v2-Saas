@@ -1,13 +1,50 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
 import { listLeads, setStatus, captureLead, SOURCES, type Source, type LeadStatus } from "@/lib/leads/store";
+import { isPlatformAdmin } from "@/lib/accounts/admin";
+import { adoptPreviewRecords } from "@/lib/workspace/adopt";
 
-export async function GET() {
+function csvCell(v: string | undefined): string {
+  const s = (v ?? "").replace(/\r?\n/g, " ").replace(/"/g, '""');
+  return `"${s}"`;
+}
+
+export async function GET(request: Request) {
   const session = await getSession();
   const companyId = session?.companyId;
   if (!companyId) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
 
+  if (isPlatformAdmin(session.email)) {
+    await adoptPreviewRecords(companyId).catch(() => 0);
+  }
+
   const leads = await listLeads(companyId);
+
+  const url = new URL(request.url);
+  if (url.searchParams.get("format") === "csv") {
+    const header = ["Date", "Name", "Phone", "Email", "Source", "Status", "Interested In / Message"];
+    const rows = leads.map((lead) =>
+      [
+        csvCell(lead.createdAt),
+        csvCell(lead.name),
+        csvCell(lead.phone),
+        csvCell(lead.email),
+        csvCell(lead.source),
+        csvCell(lead.status),
+        csvCell(lead.message),
+      ].join(","),
+    );
+    // UTF-8 BOM ensures Microsoft Excel opens Cyrillic/Hebrew/world scripts cleanly.
+    const csv = `\uFEFF${[header.join(","), ...rows].join("\r\n")}\r\n`;
+    const filename = `aiflow-leads-${companyId}-${new Date().toISOString().slice(0, 10)}.csv`;
+    return new NextResponse(csv, {
+      headers: {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": `attachment; filename="${filename}"`,
+      },
+    });
+  }
+
   const counts = leads.reduce<Record<string, number>>((totals, lead) => {
     totals[lead.status] = (totals[lead.status] ?? 0) + 1;
     return totals;

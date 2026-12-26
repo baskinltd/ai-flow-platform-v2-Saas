@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Buildings, CalendarCheck, CreditCard, MegaphoneSimple, Robot, FloppyDisk } from "@phosphor-icons/react";
-import { INDUSTRIES, TONES, GOALS, DAY_KEYS, type DayKey, type Settings } from "@/lib/settings/options";
+import { Buildings, CalendarCheck, CreditCard, MegaphoneSimple, Robot, FloppyDisk, SpeakerHigh } from "@phosphor-icons/react";
+import { INDUSTRIES, TONES, GOALS, VOICE_OPTIONS, DAY_KEYS, type DayKey, type Settings } from "@/lib/settings/options";
 import s from "./settings.module.css";
 
 const DAY_LABEL: Record<DayKey, string> = {
@@ -24,6 +24,7 @@ export function SettingsForm({ canEdit }: { canEdit: boolean }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "unauth" | "error">("loading");
   const [saving, setSaving] = useState(false);
+  const [testingVoice, setTestingVoice] = useState(false);
   const [note, setNote] = useState("");
 
   useEffect(() => {
@@ -65,6 +66,34 @@ export function SettingsForm({ canEdit }: { canEdit: boolean }) {
     setSettings((current) =>
       current ? { ...current, openingHours: { ...current.openingHours, [day]: next } } : current,
     );
+  }
+
+  async function previewVoice() {
+    if (!settings || testingVoice) return;
+    setTestingVoice(true);
+    try {
+      const voiceId = settings.ttsVoice || "Aoede";
+      const response = await fetch("/api/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: `Hi! I'm ${settings.assistantName || "Flo"}. Привет! Чем я могу помочь вашему бизнесу сегодня?`,
+          lang: "ru-RU",
+          voice: voiceId,
+        }),
+      });
+      if (response.status === 200) {
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        audio.onended = () => URL.revokeObjectURL(url);
+        await audio.play();
+      }
+    } catch {
+      // ignore playback error
+    } finally {
+      setTestingVoice(false);
+    }
   }
 
   async function save(event: React.FormEvent) {
@@ -134,6 +163,28 @@ export function SettingsForm({ canEdit }: { canEdit: boolean }) {
 
         <label htmlFor="assistant-name">Assistant name</label>
         <input id="assistant-name" value={settings.assistantName} onChange={(e) => set("assistantName", e.target.value)} />
+
+        <label htmlFor="tts-voice">Studio voice (all world languages)</label>
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+          <select
+            id="tts-voice"
+            value={settings.ttsVoice || "Aoede"}
+            onChange={(e) => set("ttsVoice", e.target.value)}
+            style={{ flex: "1 1 240px" }}
+          >
+            {VOICE_OPTIONS.map((opt) => (
+              <option key={opt.id} value={opt.id}>{opt.label}</option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => void previewVoice()}
+            disabled={testingVoice}
+          >
+            <SpeakerHigh weight="fill" /> {testingVoice ? "Playing…" : "Test voice"}
+          </button>
+        </div>
 
         <div className={s.pair}>
           <div>
