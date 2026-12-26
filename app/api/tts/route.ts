@@ -1,13 +1,43 @@
 import { NextResponse } from "next/server";
 import { checkRateLimit } from "@/lib/rate-limit";
 
+const DALMATIAN_STYLE =
+  "Speak in a warm, charismatic, upbeat, slightly playful voice — like a clever, friendly talking Dalmatian companion named Flo. Natural conversational rhythm, expressive intonation, never robotic:";
+
+/** Wraps raw 16-bit mono PCM (24 kHz from Gemini TTS) in a standard RIFF WAV header. */
+function pcmToWav(pcm: Buffer, sampleRate = 24_000, channels = 1, bitsPerSample = 16): Buffer {
+  const byteRate = (sampleRate * channels * bitsPerSample) / 8;
+  const blockAlign = (channels * bitsPerSample) / 8;
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + pcm.length, 4);
+  header.write("WAVE", 8);
+  header.write("fmt ", 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20); // PCM format
+  header.writeUInt16LE(channels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitsPerSample, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([header, pcm]);
+}
+
+function parseSampleRate(mimeType?: string): number {
+  const match = mimeType?.match(/rate=(\d+)/i);
+  const parsed = match ? Number(match[1]) : 24_000;
+  return Number.isFinite(parsed) && parsed >= 8_000 && parsed <= 48_000 ? parsed : 24_000;
+}
+
 /**
- * Natural neural voice synthesis for Flo.
- * - Uses OpenAI TTS (multilingual, great Russian & English) if OPENAI_API_KEY is set.
- * - Uses Groq Orpheus (`canopylabs/orpheus-v1-english`, warm voice `troy`) for English
- *   using the existing GROQ_API_KEY on Render.
- * - Returns 204 when no neural provider covers the requested language so the browser
- *   falls back cleanly to its upgraded natural speechSynthesis voice without console errors.
+ * Expressive neural voice synthesis for Flo (the talking Dalmatian):
+ * 1. Google Gemini Native TTS (`gemini-2.5-flash-preview-tts`, voice `Puck`) when GEMINI_API_KEY is set
+ *    — expressive, charismatic, lively voice in Russian, English, and 24+ languages.
+ * 2. OpenAI `gpt-4o-mini-tts` (multilingual with acting instructions) when OPENAI_API_KEY is set.
+ * 3. Groq Orpheus (`canopylabs/orpheus-v1-english`, `[cheerful]` + `austin`) for English via GROQ_API_KEY.
+ * 4. Returns 204 when no neural provider covers the language so the browser falls back cleanly.
  */
 export async function POST(request: Request) {
   const limit = checkRateLimit(request, "tts", { limit: 40, windowMs: 60_000 });
@@ -27,10 +57,63 @@ export async function POST(request: Request) {
   const lang = typeof payload?.lang === "string" ? payload.lang.toLowerCase() : "en-us";
   if (!text) return new NextResponse(null, { status: 204 });
 
-  // 1. Optional OpenAI multilingual neural TTS (supports Russian, English, etc.)
+  // 1. Google Gemini Native TTS — expressive, lively voice in Russian & English ("Puck")
+  const geminiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY)?.trim();
+  if (geminiKey) {
+    try {
+      const model = process.env.GEMINI_TTS_MODEL || "gemini-2.5-flash-preview-tts";
+      const voiceName = process.env.GEMINI_TTS_VOICE || "Puck";
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: `${DALMATIAN_STYLE}\n${text}` }] }],
+            generationConfig: {
+              responseModalities: ["AUDIO"],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName },
+                },
+              },
+            },
+          }),
+          signal: AbortSignal.timeout(14_000),
+        },
+      );
+
+      if (res.ok) {
+        const data = (await res.json()) as {
+          candidates?: Array<{
+            content?: { parts?: Array<{ inlineData?: { data?: string; mimeType?: string } }> };
+          }>;
+        };
+        const inline = data.candidates?.[0]?.content?.parts?.find((part) => part.inlineData?.data)?.inlineData;
+        if (inline?.data) {
+          const raw = Buffer.from(inline.data, "base64");
+          const isWavOrMp3 = inline.mimeType?.includes("wav") || inline.mimeType?.includes("mpeg");
+          const audio = isWavOrMp3 ? raw : pcmToWav(raw, parseSampleRate(inline.mimeType));
+          const contentType = inline.mimeType?.includes("mpeg") ? "audio/mpeg" : "audio/wav";
+          return new NextResponse(new Uint8Array(audio), {
+            status: 200,
+            headers: {
+              "Content-Type": contentType,
+              "Cache-Control": "no-store",
+            },
+          });
+        }
+      }
+    } catch {
+      // fall through to next provider
+    }
+  }
+
+  // 2. OpenAI gpt-4o-mini-tts — expressive multilingual neural TTS with acting direction
   const openaiKey = process.env.OPENAI_API_KEY?.trim();
   if (openaiKey) {
     try {
+      const model = process.env.OPENAI_TTS_MODEL || "gpt-4o-mini-tts";
       const res = await fetch("https://api.openai.com/v1/audio/speech", {
         method: "POST",
         headers: {
@@ -38,9 +121,10 @@ export async function POST(request: Request) {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: process.env.OPENAI_TTS_MODEL || "tts-1",
-          voice: process.env.OPENAI_TTS_VOICE || "onyx",
+          model,
+          voice: process.env.OPENAI_TTS_VOICE || "ballad",
           input: text,
+          ...(model === "gpt-4o-mini-tts" ? { instructions: DALMATIAN_STYLE } : {}),
           response_format: "mp3",
         }),
         signal: AbortSignal.timeout(12_000),
@@ -60,10 +144,11 @@ export async function POST(request: Request) {
     }
   }
 
-  // 2. Groq Orpheus Neural TTS for English (uses existing GROQ_API_KEY)
+  // 3. Groq Orpheus Neural TTS for English (uses existing GROQ_API_KEY) with [cheerful] delivery
   const groqKey = process.env.GROQ_API_KEY?.trim();
   if (groqKey && lang.startsWith("en")) {
     try {
+      const expressive = `[cheerful] ${text}`.slice(0, 195);
       const res = await fetch("https://api.groq.com/openai/v1/audio/speech", {
         method: "POST",
         headers: {
@@ -72,8 +157,8 @@ export async function POST(request: Request) {
         },
         body: JSON.stringify({
           model: process.env.GROQ_TTS_MODEL || "canopylabs/orpheus-v1-english",
-          voice: process.env.GROQ_TTS_VOICE || "troy",
-          input: text.slice(0, 195),
+          voice: process.env.GROQ_TTS_VOICE || "austin",
+          input: expressive,
           response_format: "wav",
         }),
         signal: AbortSignal.timeout(12_000),

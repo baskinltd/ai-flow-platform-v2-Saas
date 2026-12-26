@@ -54,6 +54,43 @@ let activeRun = 0;
 let activeAudio: HTMLAudioElement | null = null;
 let activeUrl: string | null = null;
 let activeAbort: AbortController | null = null;
+let audioCtx: AudioContext | null = null;
+
+/**
+ * Tiny playful Dalmatian audio cue synthesized via Web Audio API (zero external files).
+ * Gives Flo a friendly, subtle animated-buddy chime when petted or greeting.
+ */
+export function playFloCue(kind: "pet" | "open" = "pet") {
+  if (typeof window === "undefined") return;
+  const AudioCtor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtor) return;
+
+  try {
+    if (!audioCtx) audioCtx = new AudioCtor();
+    if (audioCtx.state === "suspended") void audioCtx.resume();
+
+    const now = audioCtx.currentTime;
+    const notes = kind === "pet" ? [520, 740, 920] : [440, 620];
+    notes.forEach((freq, i) => {
+      if (!audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "triangle";
+      const start = now + i * 0.065;
+      osc.frequency.setValueAtTime(freq, start);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.12, start + 0.055);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.065, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.09);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(start);
+      osc.stop(start + 0.1);
+    });
+  } catch {
+    // ignore audio context restrictions
+  }
+}
 
 /** getVoices() is empty on first call in every browser but Safari. */
 export function warmVoices() {
@@ -68,10 +105,10 @@ export function warmVoices() {
 const NOVELTY =
   /albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|good news|jester|junior|organ|ralph|superstar|trinoids|whisper|wobble|zarvox|hysterical|pipe|grandma|grandpa|rocko|shelley|sandy|eddy|flo|reed|fred|kathy|princess|bruce|agnes|victoria/i;
 
-/** Warm, calm, natural conversational voices (prioritizing natural assistant tone). */
+/** Expressive, warm conversational voices, ranked best first. */
 const FAVOURED: Record<string, RegExp> = {
-  en: /daniel|evan|nathan|andrew|brian|guy|ava|samantha|allison|serena|aria|natural|neural/i,
-  ru: /dmitry|yuri|pavel|milena|svetlana|katya|dariya|google|natural|neural/i,
+  en: /andrew|brian|daniel|evan|nathan|ava|samantha|allison|serena|aria|google|natural|neural/i,
+  ru: /dmitry|yuri|pavel|milena|katya|svetlana|dariya|google|natural|neural/i,
 };
 
 function pickVoice(lang: string) {
@@ -87,11 +124,11 @@ function pickVoice(lang: string) {
   const favoured = FAVOURED[root];
   const score = (v: SpeechSynthesisVoice) => {
     let n = 0;
-    if (/natural|neural|online/i.test(v.name)) n += 10;
-    if (/premium|enhanced/i.test(v.name)) n += 8;
+    if (/natural|neural|online/i.test(v.name)) n += 12;
+    if (/premium|enhanced/i.test(v.name)) n += 9;
     if (favoured?.test(v.name)) n += 7;
-    if (!v.localService) n += 5;
-    if (/google|microsoft/i.test(v.name)) n += 4;
+    if (!v.localService) n += 6;
+    if (/google|microsoft/i.test(v.name)) n += 5;
     if (norm(v) === tag) n += 2;
     if (v.default) n += 1;
     return n;
@@ -100,7 +137,7 @@ function pickVoice(lang: string) {
   return [...family].sort((a, b) => score(b) - score(a))[0] ?? null;
 }
 
-function chunk(text: string, maxLen = 180) {
+function chunk(text: string, maxLen = 185) {
   return text
     .replace(/\s+/g, " ")
     .split(/(?<=[.!?…])\s+/)
@@ -143,9 +180,9 @@ function speakChunkBrowser(speak: string, lang: string, runId: number): Promise<
     const utterance = new SpeechSynthesisUtterance(speak);
     utterance.lang = lang;
     if (voice) utterance.voice = voice;
-    // Calm, human conversational delivery (no synthetic high pitch).
-    utterance.rate = 0.98;
-    utterance.pitch = 1.0;
+    // Lively, friendly, upbeat Dalmatian buddy cadence without sounding synthetic.
+    utterance.rate = 1.05;
+    utterance.pitch = 1.07;
     utterance.onend = () => resolve();
     utterance.onerror = () => resolve();
     window.speechSynthesis.speak(utterance);
@@ -195,8 +232,9 @@ function playBlob(blob: Blob, runId: number): Promise<boolean> {
 }
 
 /**
- * Speaks `text` aloud using studio-quality neural TTS (/api/tts) when available,
- * seamlessly falling back to a calm, natural browser voice (rate 0.98, pitch 1.0).
+ * Speaks `text` aloud using expressive neural TTS (/api/tts — Gemini Puck, OpenAI
+ * gpt-4o-mini-tts, or Groq Orpheus [cheerful]), seamlessly falling back to a
+ * lively, warm browser voice.
  */
 export function say(text: string, { onStart, onEnd }: Speaking = {}) {
   if (typeof window === "undefined") return false;

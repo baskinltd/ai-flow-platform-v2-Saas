@@ -39,6 +39,7 @@ const SOURCE = String.raw`
       frame = document.createElement("iframe");
       frame.src = origin + "/embed?company=" + encodeURIComponent(company);
       frame.title = "Chat";
+      frame.allow = "microphone; autoplay";
       frame.style.cssText = [
         "position:fixed", "right:20px", "bottom:88px", "z-index:2147483000",
         "width:min(390px,calc(100vw - 32px))", "height:min(600px,calc(100vh - 130px))",

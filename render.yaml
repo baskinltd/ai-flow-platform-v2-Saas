@@ -48,6 +48,10 @@ services:
         value: google/gemma-4-26b-a4b-it:free
       - key: GROQ_API_KEY
         sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_TTS_VOICE
+        value: Puck
       - key: OPENROUTER_API_KEY
         sync: false
       - key: GOOGLE_CLIENT_ID

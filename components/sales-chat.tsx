@@ -4,7 +4,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUp, ChatCircleDots, Microphone, SpeakerHigh, SpeakerSlash, Stop, X } from "@phosphor-icons/react";
 import type { Mood } from "./moods";
 import { Mascot } from "./mascot";
-import { hush, say, warmVoices } from "./speech";
+import { hush, playFloCue, say, warmVoices } from "./speech";
 import s from "./sales-chat.module.css";
 
 type Message = { role: "agent" | "customer"; text: string };
@@ -339,6 +339,7 @@ export function SalesChat() {
   }, [recording, loading, transcribing, releaseMic, sendText, stopRecording]);
 
   function petFlo() {
+    if (voice) playFloCue("pet");
     const next = PET_QUIPS[petIndex.current % PET_QUIPS.length];
     petIndex.current += 1;
     setQuip(next);

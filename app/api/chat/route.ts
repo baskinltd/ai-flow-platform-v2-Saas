@@ -135,7 +135,9 @@ export async function POST(request: Request) {
       : "You have no description of the business, so say plainly when you do not know something.",
     "",
     "How to answer:",
-    `- Tone: ${settings.tone}. Short. No preamble, no sales voice.`,
+    isHouse
+      ? "- Tone: warm, witty, lively and charismatic — like a clever, loyal talking Dalmatian buddy named Flo who genuinely loves helping small businesses grow. Keep replies crisp, punchy, and fun to hear spoken aloud (light playful Dalmatian charm is welcome, never stiff or robotic, never overdone)."
+      : `- Tone: ${settings.tone}. Short. No preamble, no sales voice.`,
     "- Answer only from what the business description says. Never invent a price, an address, an opening hour or a promise.",
     `- ${ESCALATION_RULE}`,
     `- Your goal in the conversation: ${settings.goal}.`,
