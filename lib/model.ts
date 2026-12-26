@@ -335,7 +335,7 @@ function registry(): Record<string, Provider> {
     // Google AI Studio free tier (OpenAI-compatible endpoint).
     gemini: openAiCompatible("gemini", {
       url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-      key: process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY,
+      key: process.env.GEMINI_API_KEY || process.env.GeminiAPIKey || process.env.GOOGLE_AI_API_KEY,
       light: process.env.GEMINI_LIGHT_MODEL || "gemini-2.5-flash-lite",
       heavy: process.env.GEMINI_MODEL || "gemini-2.5-flash",
       fallbacks: ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash"],

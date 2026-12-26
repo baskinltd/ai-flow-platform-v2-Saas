@@ -61,9 +61,14 @@ export async function POST(request: Request) {
   const companyId = typeof payload?.companyId === "string" ? payload.companyId.trim().slice(0, 80) : "";
   if (!text) return new NextResponse(null, { status: 204 });
 
-  // Allow studio neural voice whenever GEMINI_API_KEY is available (50 replies/mo
+  // Allow studio neural voice whenever a Gemini key is available (50 replies/mo
   // free plan uses minimal quota), otherwise gate paid TTS behind studioVoice.
-  const hasFreeGeminiTts = Boolean((process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY)?.trim());
+  const geminiKey = (
+    process.env.GEMINI_API_KEY ||
+    process.env.GeminiAPIKey ||
+    process.env.GOOGLE_API_KEY
+  )?.trim();
+  const hasFreeGeminiTts = Boolean(geminiKey);
   if (companyId && !hasFreeGeminiTts) {
     const quota = await getQuotaState(companyId);
     if (!quota.studioVoice) {
@@ -72,7 +77,6 @@ export async function POST(request: Request) {
   }
 
   // 1. Google Gemini Native TTS — soft, warm multilingual male voice ("Enceladus" / "Puck")
-  const geminiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY)?.trim();
   if (geminiKey) {
     try {
       const model = process.env.GEMINI_TTS_MODEL || "gemini-2.5-flash-preview-tts";

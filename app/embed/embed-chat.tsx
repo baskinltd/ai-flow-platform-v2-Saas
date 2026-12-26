@@ -69,6 +69,7 @@ export function EmbedChat({
   const timer = useRef<number | null>(null);
   const quipTimer = useRef<number | null>(null);
   const recordTimer = useRef<number | null>(null);
+  const nudgeTimers = useRef<number[]>([]);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -128,12 +129,42 @@ export function EmbedChat({
     recorderRef.current = null;
   }, []);
 
+  const clearNudges = useCallback(() => {
+    nudgeTimers.current.forEach((id) => window.clearTimeout(id));
+    nudgeTimers.current = [];
+  }, []);
+
   useEffect(() => () => {
     if (timer.current) window.clearTimeout(timer.current);
     if (quipTimer.current) window.clearTimeout(quipTimer.current);
+    clearNudges();
     releaseMic();
     hush();
-  }, [releaseMic]);
+  }, [clearNudges, releaseMic]);
+
+  const schedulePaymentNudges = useCallback(
+    (paymentLink: PaymentLink, sampleText: string) => {
+      clearNudges();
+      const isRu = /[\u0400-\u04ff]/.test(sampleText);
+      const firstText = isRu
+        ? "Всё в порядке? Если возник вопрос по оплате или удобнее другое время — напишите, я помогу закрыть всё за минуту."
+        : "Hey, are you doing okay? If anything came up with checkout or you want a different slot, just tell me — I'm right here to help!";
+      const secondText = isRu
+        ? "Напоминаю: ваш слот ещё ждёт вас. Если готовы завершить оформление — кнопка оплаты прямо ниже!"
+        : "Quick check-in: your spot is still waiting for you. Ready to wrap up? The Stripe checkout button is right below!";
+
+      const t1 = window.setTimeout(() => {
+        setMessages((cur) => [...cur, { role: "agent", text: firstText, paymentLink }]);
+        if (voice) say(firstText, { companyId, onStart: () => setTalking(true), onEnd: () => setTalking(false) });
+      }, 3 * 60_000);
+      const t2 = window.setTimeout(() => {
+        setMessages((cur) => [...cur, { role: "agent", text: secondText, paymentLink }]);
+        if (voice) say(secondText, { companyId, onStart: () => setTalking(true), onEnd: () => setTalking(false) });
+      }, 5 * 60_000);
+      nudgeTimers.current = [t1, t2];
+    },
+    [clearNudges, companyId, voice],
+  );
 
   const reveal = useCallback(
     (text: string, paymentLink?: PaymentLink) => {
@@ -150,11 +181,12 @@ export function EmbedChat({
           timer.current = null;
           setTyping("");
           setMessages((current) => [...current, { role: "agent", text, ...(paymentLink ? { paymentLink } : {}) }]);
+          if (paymentLink) schedulePaymentNudges(paymentLink, text);
         }
       };
       step();
     },
-    [companyId, voice],
+    [companyId, voice, schedulePaymentNudges],
   );
 
   const sendText = useCallback(
@@ -162,6 +194,7 @@ export function EmbedChat({
       const message = raw.trim().slice(0, 600);
       if (!message || loading) return;
 
+      clearNudges();
       setQuip(null);
       setMicNote(null);
       setMessages((current) => [...current, { role: "customer", text: message }]);
