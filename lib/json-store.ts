@@ -42,8 +42,17 @@ function shouldUseSsl(url: string): boolean {
   return true;
 }
 
+function getDatabaseUrl(): string {
+  return (
+    process.env.DATABASE_URL ||
+    process.env.DATABASEURL ||
+    process.env.POSTGRES_URL ||
+    ""
+  ).trim();
+}
+
 function getPool(): Pool | null {
-  const url = process.env.DATABASE_URL?.trim();
+  const url = getDatabaseUrl();
   if (!url) return null;
   if (!g[POOL_KEY]) {
     g[POOL_KEY] = new Pool({
@@ -245,7 +254,7 @@ export async function storageStatus(): Promise<{
   databaseConfigured: boolean;
   error?: string;
 }> {
-  const databaseConfigured = Boolean(process.env.DATABASE_URL?.trim());
+  const databaseConfigured = Boolean(getDatabaseUrl());
   const pgOk = await ensureSchema();
   return {
     backend: pgOk ? "postgres" : "disk",

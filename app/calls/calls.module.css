@@ -46,6 +46,23 @@
 .dot { width: 13px; height: 13px; flex: none; margin-top: 3px; border: 1.6px solid var(--line); border-radius: 50%; }
 
 /* --- the queue -------------------------------------------------------- */
+.dialer { display: grid; gap: 12px; }
+.dialerHead { display: grid; gap: 4px; }
+.dialerHead b { font-size: 16px; }
+.dialerHead span { font-size: 13.5px; color: var(--muted); }
+.dialerRow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.dialerRow input {
+  flex: 1 1 170px;
+  min-height: 42px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--surface-soft);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+.dialerMsg { margin: 0; font-size: 13px; color: var(--accent-2); }
 .board { display: grid; grid-template-columns: 1.35fr 1fr; gap: 20px; align-items: start; }
 
 .sectionTitle {

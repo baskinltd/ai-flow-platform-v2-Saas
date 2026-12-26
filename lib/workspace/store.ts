@@ -12,14 +12,42 @@ const FILE = dataFile("workspaces.json");
 
 const readAll = () => readJson<Record<string, Workspace>>(FILE, {});
 
+const CONSUMER_EMAIL_DOMAINS = new Set([
+  "gmail.com",
+  "googlemail.com",
+  "yahoo.com",
+  "yahoo.co.il",
+  "outlook.com",
+  "hotmail.com",
+  "live.com",
+  "icloud.com",
+  "me.com",
+  "mac.com",
+  "mail.ru",
+  "inbox.ru",
+  "list.ru",
+  "bk.ru",
+  "yandex.ru",
+  "yandex.com",
+  "proton.me",
+  "protonmail.com",
+  "aol.com",
+  "gmx.com",
+  "walla.co.il",
+  "ukr.net",
+  "rambler.ru",
+]);
+
 /** Stable, readable, and safe to paste into a widget snippet. */
-function slugFor(email: string) {
-  const base = (email.split("@")[1]?.split(".")[0] || email.split("@")[0] || "workspace")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 24) || "workspace";
-  return `${base}-${crypto.randomUUID().slice(0, 6)}`;
+function slugFor(email: string, existing: Record<string, Workspace>) {
+  const [rawLocal = "", rawDomain = ""] = email.trim().toLowerCase().split("@");
+  const isConsumer = !rawDomain || CONSUMER_EMAIL_DOMAINS.has(rawDomain);
+  const rawBase = isConsumer ? rawLocal : rawDomain.split(".")[0] || rawLocal;
+  const clean = normalizeCompanySlug(rawBase).slice(0, 32) || "workspace";
+  if (clean.length >= 2 && !RESERVED_IDS.has(clean) && !existing[clean]) {
+    return clean;
+  }
+  return `${clean.slice(0, 24)}-${crypto.randomUUID().slice(0, 6)}`;
 }
 
 /**
@@ -32,7 +60,7 @@ export async function workspaceFor(email: string): Promise<Workspace> {
   if (existing) return existing;
 
   const workspace: Workspace = {
-    companyId: slugFor(email),
+    companyId: slugFor(email, all),
     ownerEmail: email,
     name: email.split("@")[0],
     createdAt: new Date().toISOString(),

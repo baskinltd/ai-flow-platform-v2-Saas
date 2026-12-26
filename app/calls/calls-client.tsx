@@ -21,6 +21,10 @@ export function CallsClient({ signedIn }: { signedIn: boolean }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
+  const [dialName, setDialName] = useState("");
+  const [dialPhone, setDialPhone] = useState("");
+  const [dialReason, setDialReason] = useState("");
+  const [dialMsg, setDialMsg] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -113,6 +117,37 @@ export function CallsClient({ signedIn }: { signedIn: boolean }) {
     setBusy(null);
   }
 
+  async function addDirectCall(event: React.FormEvent) {
+    event.preventDefault();
+    const cleanPhone = dialPhone.trim();
+    if (!cleanPhone) return;
+    setBusy("direct-add");
+    setDialMsg("");
+    try {
+      const res = await fetch("/api/calls", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: dialName.trim() || "Customer",
+          phone: cleanPhone,
+          reason: dialReason.trim() || "Direct CRM call",
+        }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setDialMsg(json.error || "Could not add to queue.");
+      } else {
+        setDialName("");
+        setDialPhone("");
+        setDialReason("");
+        setDialMsg("Added to call queue.");
+        await load();
+      }
+    } finally {
+      setBusy(null);
+    }
+  }
+
   const waiting = data.calls.filter((call) => call.status !== "done");
   const done = data.calls.filter((call) => call.status === "done");
 
@@ -158,6 +193,46 @@ export function CallsClient({ signedIn }: { signedIn: boolean }) {
           </ul>
         </section>
       )}
+
+      <section className={`panel ${s.dialer}`}>
+        <div className={s.dialerHead}>
+          <b>Call directly from CRM</b>
+          <span>Enter a customer&rsquo;s number to dial immediately or add them to your AI call queue.</span>
+        </div>
+        <form onSubmit={addDirectCall} className={s.dialerRow}>
+          <input
+            type="text"
+            placeholder="Customer name"
+            value={dialName}
+            onChange={(e) => setDialName(e.target.value)}
+          />
+          <input
+            type="tel"
+            placeholder="+1 555 123 4567"
+            value={dialPhone}
+            onChange={(e) => setDialPhone(e.target.value)}
+            required
+          />
+          <input
+            type="text"
+            placeholder="Note / service (optional)"
+            value={dialReason}
+            onChange={(e) => setDialReason(e.target.value)}
+          />
+          {dialPhone.trim() && (
+            <a
+              href={`tel:${dialPhone.replace(/[^\d+]/g, "")}`}
+              className={s.primary}
+            >
+              <Phone weight="fill" /> Call now
+            </a>
+          )}
+          <button type="submit" className={s.ghost} disabled={busy === "direct-add" || !dialPhone.trim()}>
+            <PlusCircle weight="fill" /> {busy === "direct-add" ? "Adding…" : "Add to queue"}
+          </button>
+        </form>
+        {dialMsg && <p className={s.dialerMsg}>{dialMsg}</p>}
+      </section>
 
       <div className={s.board}>
         <section>

@@ -19,28 +19,44 @@ export type ProviderStatus = {
   needs: { name: string; done: boolean; note: string }[];
 };
 
-const KEYS = ["TELEPHONY_PROVIDER", "TELEPHONY_API_KEY", "TELEPHONY_NUMBER", "TTS_API_KEY"];
+const TELEPHONY_KEYS = ["TELEPHONY_PROVIDER", "TELEPHONY_API_KEY", "TELEPHONY_NUMBER"];
+
+function hasStudioVoice() {
+  return Boolean(
+    process.env.TTS_API_KEY?.trim() ||
+    process.env.GEMINI_API_KEY?.trim() ||
+    process.env.GeminiAPIKey?.trim() ||
+    process.env.GOOGLE_API_KEY?.trim(),
+  );
+}
 
 export function isTelephonyReady() {
-  return KEYS.every((key) => Boolean(process.env[key]));
+  return TELEPHONY_KEYS.every((key) => Boolean(process.env[key]?.trim())) && hasStudioVoice();
 }
 
 export function providerStatus(): ProviderStatus {
-  const has = (key: string) => Boolean(process.env[key]);
+  const has = (key: string) => Boolean(process.env[key]?.trim());
+  const voiceReady = hasStudioVoice();
+  const missing = [
+    ...TELEPHONY_KEYS.filter((key) => !has(key)),
+    ...(voiceReady ? [] : ["GEMINI_API_KEY"]),
+  ];
 
   return {
     provider: process.env.TELEPHONY_PROVIDER ?? null,
-    missing: KEYS.filter((key) => !has(key)),
+    missing,
     needs: [
       {
-        name: "A number that can stream audio",
-        done: has("TELEPHONY_API_KEY") && has("TELEPHONY_NUMBER"),
-        note: "Bidirectional media over WebSocket. Dial-and-play is not enough to hold a conversation.",
+        name: "A number that can stream audio (Twilio / Vapi)",
+        done: has("TELEPHONY_PROVIDER") && has("TELEPHONY_API_KEY") && has("TELEPHONY_NUMBER"),
+        note: "Set TELEPHONY_PROVIDER, TELEPHONY_API_KEY, and TELEPHONY_NUMBER in Render to enable automated AI outbound calls. Direct 1-click calling from CRM works immediately.",
       },
       {
         name: "A voice that does not sound like a machine",
-        done: has("TTS_API_KEY"),
-        note: "Neural speech with real prosody. This is what decides whether people stay on the line.",
+        done: voiceReady,
+        note: voiceReady
+          ? "Already working: Gemini Studio neural voice is active in all languages."
+          : "Add GEMINI_API_KEY to activate neural speech with real prosody.",
       },
       {
         name: "Hearing the customer",
