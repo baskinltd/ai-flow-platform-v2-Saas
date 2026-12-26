@@ -278,7 +278,8 @@ export async function POST(request: Request) {
           ...slots.map((slot, index) => `  ${index + 1}. ${slot.label}`),
           "",
           "Offer two or three of these when someone wants to book. Never invent a different time and NEVER print raw ISO timestamps like 2026-12-28T09:00:00.000Z.",
-          "Once the customer settles on one AND has given a name or a way to reach them,",
+          "Before confirming ANY appointment, you MUST collect BOTH the customer's NAME AND their PHONE NUMBER (email is a nice bonus, but name + phone number are strictly required). If either name or phone number is still missing, ask politely for both in one short sentence and do NOT output [[BOOK:n]] yet.",
+          "Once the customer has picked a time slot AND provided BOTH their name AND their phone number,",
           requiresPaymentForBooking
             ? "explain clearly that their chosen slot is temporarily held for 15 minutes and will only be confirmed once payment is completed, then finish with [[BOOK:n]] so our system holds the slot and attaches the Stripe payment button automatically."
             : "confirm it in your own words and finish the message with [[BOOK:n]] where n is that appointment's number from the list above.",
@@ -315,15 +316,21 @@ export async function POST(request: Request) {
     let booked: Awaited<ReturnType<typeof confirmBooking>> = null;
     let heldPayment: Awaited<ReturnType<typeof holdBookingForPayment>> = null;
     const marked = answer.unsure ? null : answer.text.match(BOOK_MARK);
-    const chosen = marked ? slots[Number(marked[1]) - 1] : undefined;
+    const chosen = marked && known.phone ? slots[Number(marked[1]) - 1] : undefined;
     if (chosen) {
+      const customerLabel = [
+        message.length <= 60 && !detectContact(message).found ? message : "",
+        known.phone,
+      ]
+        .filter(Boolean)
+        .join(" · ");
       if (requiresPaymentForBooking) {
         heldPayment = await holdBookingForPayment({
           settings,
           startsAt: chosen.startsAt,
           origin: publicUrl("/", request).origin,
           customerEmail: known.email || undefined,
-          customerName: known.phone || undefined,
+          customerName: customerLabel || known.phone || undefined,
           fallbackPayUrl: allowedPayUrls[0],
         }).catch(() => null);
       } else {
@@ -331,8 +338,7 @@ export async function POST(request: Request) {
           settings,
           startsAt: chosen.startsAt,
           customerEmail: known.email || undefined,
-          // the phone is often all a walk-in trade ever gives
-          customerName: known.phone || undefined,
+          customerName: customerLabel || known.phone || undefined,
         }).catch(() => null);
       }
     }
@@ -350,7 +356,16 @@ export async function POST(request: Request) {
 
     // the marker said yes but the calendar said no: somebody took the slot
     // between the offer and the answer, and the customer has to hear that
-    if (marked && !booked && !heldPayment) {
+    if (marked && !known.phone) {
+      // Server-side guard: never confirm a booking without a phone number.
+      const isRu = /Russian/i.test(answerLanguage(message, earlier));
+      const askPhone = isRu
+        ? "Подскажите, пожалуйста, ещё ваш номер телефона, чтобы я зафиксировал запись."
+        : "Please share your phone number as well so I can lock in your booking.";
+      if (!/phone|номер|телефон/i.test(reply)) {
+        reply = `${reply}\n\n${askPhone}`.trim();
+      }
+    } else if (marked && !booked && !heldPayment) {
       reply = `${reply}\n\nThat time has just gone. Shall I look at the next one?`.trim();
     }
     if (heldPayment) {
