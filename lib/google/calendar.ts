@@ -36,6 +36,14 @@ export async function createEvent(ownerEmail: string, appointment: Appointment) 
         start: { dateTime: appointment.startsAt, timeZone: appointment.timeZone ?? "UTC" },
         end: { dateTime: appointment.endsAt, timeZone: appointment.timeZone ?? "UTC" },
         attendees: appointment.attendeeEmail ? [{ email: appointment.attendeeEmail }] : undefined,
+        reminders: {
+          useDefault: false,
+          overrides: [
+            { method: "popup", minutes: 30 },
+            { method: "popup", minutes: 10 },
+            { method: "email", minutes: 60 },
+          ],
+        },
       }),
     },
   );

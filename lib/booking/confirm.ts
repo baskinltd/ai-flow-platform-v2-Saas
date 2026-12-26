@@ -3,7 +3,7 @@ import { slotIsFree } from "./slots";
 import { createCheckout } from "./stripe";
 import { safeRecord } from "@/lib/activity";
 import type { Settings } from "@/lib/settings/options";
-import { workspaceById } from "@/lib/workspace/store";
+import { houseCompanyId, workspaceById } from "@/lib/workspace/store";
 import { createEvent } from "@/lib/google/calendar";
 
 /**
@@ -40,7 +40,7 @@ export async function confirmBooking(input: {
 
   const starts = new Date(startsAt);
   const ends = new Date(starts.getTime() + (settings.slotMinutes || 60) * 60_000);
-  const workspace = await workspaceById(settings.companyId);
+  const workspace = (await workspaceById(settings.companyId)) ?? (await workspaceById(await houseCompanyId()));
 
   const booking: Booking = {
     id: crypto.randomUUID(),
@@ -132,7 +132,7 @@ export async function holdBookingForPayment(input: {
 
   const starts = new Date(startsAt);
   const ends = new Date(starts.getTime() + (settings.slotMinutes || 60) * 60_000);
-  const workspace = await workspaceById(settings.companyId);
+  const workspace = (await workspaceById(settings.companyId)) ?? (await workspaceById(await houseCompanyId()));
   const amountCents = Math.max(0, Math.round((settings.bookingDepositAmount ?? 0) * 100));
   const currency = (settings.bookingDepositCurrency || "usd").toLowerCase();
 

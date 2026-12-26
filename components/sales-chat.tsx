@@ -437,8 +437,16 @@ export function SalesChat() {
               <b>Flo</b>
               <small data-recording={recording ? "true" : undefined}>{statusLine}</small>
             </div>
-            <button type="button" onClick={toggleVoice} aria-label={voice ? "Turn the voice off" : "Turn the voice on"}>
+            <button
+              type="button"
+              className={s.voiceBtn}
+              data-active={voice ? "true" : "false"}
+              onClick={toggleVoice}
+              title={voice ? "Sound ON (click to mute)" : "Sound OFF (click to unmute)"}
+              aria-label={voice ? "Turn the voice off" : "Turn the voice on"}
+            >
               {voice ? <SpeakerHigh weight="fill" /> : <SpeakerSlash weight="fill" />}
+              <span>{voice ? "Sound" : "Muted"}</span>
             </button>
             <button type="button" onClick={launch} aria-label="Close chat"><X weight="bold" /></button>
           </header>

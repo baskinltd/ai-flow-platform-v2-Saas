@@ -278,6 +278,7 @@ export async function POST(request: Request) {
           ...slots.map((slot, index) => `  ${index + 1}. ${slot.label}`),
           "",
           "Offer two or three of these when someone wants to book. Never invent a different time and NEVER print raw ISO timestamps like 2026-12-28T09:00:00.000Z.",
+          "If the customer asks for a date or time that is NOT in the list above (including a past date or an unavailable hour), NEVER output UNSURE or give up — politely explain that date/time is not open and immediately offer the 3 closest real slots from the numbered list above.",
           "Before confirming ANY appointment, you MUST collect BOTH the customer's NAME AND their PHONE NUMBER (email is a nice bonus, but name + phone number are strictly required). If either name or phone number is still missing, ask politely for both in one short sentence and do NOT output [[BOOK:n]] yet.",
           "Once the customer has picked a time slot AND provided BOTH their name AND their phone number,",
           requiresPaymentForBooking

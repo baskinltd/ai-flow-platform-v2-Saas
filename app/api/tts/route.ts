@@ -93,30 +93,37 @@ export async function POST(request: Request) {
         workspaceVoice = wsSettings?.ttsVoice || "";
       }
       const voiceName = requestedVoice || workspaceVoice || process.env.GEMINI_TTS_VOICE || "Aoede";
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ role: "user", parts: [{ text: `${DALMATIAN_STYLE}\n${text}` }] }],
-            generationConfig: {
-              responseModalities: ["AUDIO"],
-              speechConfig: {
-                voiceConfig: {
-                  prebuiltVoiceConfig: { voiceName },
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ text: `${DALMATIAN_STYLE}\n${text}` }] }],
+              generationConfig: {
+                responseModalities: ["AUDIO"],
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: { voiceName },
+                  },
                 },
               },
-            },
-          }),
-          signal: AbortSignal.timeout(22_000),
-        },
-      );
+            }),
+            signal: AbortSignal.timeout(22_000),
+          },
+        );
 
-      if (!res.ok) {
-        const errSnippet = await res.text().catch(() => "");
-        console.error("[tts/gemini] status:", res.status, errSnippet.slice(0, 200));
-      } else {
+        if (!res.ok) {
+          const errSnippet = await res.text().catch(() => "");
+          console.error("[tts/gemini] status:", res.status, "attempt:", attempt + 1, errSnippet.slice(0, 200));
+          if (attempt === 0 && (res.status === 429 || res.status >= 500)) {
+            await new Promise((r) => setTimeout(r, 550));
+            continue;
+          }
+          break;
+        }
+
         const data = (await res.json()) as {
           candidates?: Array<{
             content?: { parts?: Array<{ inlineData?: { data?: string; mimeType?: string } }> };
@@ -135,6 +142,9 @@ export async function POST(request: Request) {
               "Cache-Control": "no-store",
             },
           });
+        }
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 400));
         }
       }
     } catch {
@@ -155,7 +165,7 @@ export async function POST(request: Request) {
         },
         body: JSON.stringify({
           model,
-          voice: process.env.OPENAI_TTS_VOICE || "onyx",
+          voice: process.env.OPENAI_TTS_VOICE || "nova",
           input: text,
           ...(model === "gpt-4o-mini-tts" ? { instructions: DALMATIAN_STYLE } : {}),
           response_format: "mp3",
@@ -185,7 +195,7 @@ export async function POST(request: Request) {
       const model = isArabic
         ? "canopylabs/orpheus-arabic-saudi"
         : process.env.GROQ_TTS_MODEL || "canopylabs/orpheus-v1-english";
-      const voice = isArabic ? "fahad" : process.env.GROQ_TTS_VOICE || "daniel";
+      const voice = isArabic ? "fahad" : process.env.GROQ_TTS_VOICE || "hannah";
       const input = text.slice(0, 195);
 
       const res = await fetch("https://api.groq.com/openai/v1/audio/speech", {
