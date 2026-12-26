@@ -65,7 +65,18 @@ export async function verifySessionToken(token?: string | null): Promise<Session
 
 export async function getSession() {
   const store = await cookies();
-  return verifySessionToken(store.get(COOKIE_NAME)?.value);
+  const session = await verifySessionToken(store.get(COOKIE_NAME)?.value);
+  if (!session) return null;
+  try {
+    const { workspaceByOwner } = await import("@/lib/workspace/store");
+    const ws = await workspaceByOwner(session.email);
+    if (ws && ws.companyId && ws.companyId !== session.companyId) {
+      return { ...session, companyId: ws.companyId };
+    }
+  } catch {
+    // keep cookie session if workspace lookup fails
+  }
+  return session;
 }
 
 export async function setSession(session: Omit<Session, "expiresAt">) {

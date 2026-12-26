@@ -15,6 +15,9 @@ export async function adoptPreviewRecords(companyId: string) {
   if (!companyId || companyId === "preview") return 0;
   let moved = 0;
 
+  const workspaces = await readJson<Record<string, unknown>>(dataFile("workspaces.json"), {});
+  const knownIds = new Set(Object.keys(workspaces));
+
   for (const name of FILES) {
     const file = dataFile(name);
     await withFileLock(file, async () => {
@@ -23,7 +26,9 @@ export async function adoptPreviewRecords(companyId: string) {
 
       let touched = false;
       for (const row of rows) {
-        if (row && row.companyId === "preview") {
+        const cid = typeof row?.companyId === "string" ? row.companyId : "";
+        const isOrphanLegacy = cid === "preview" || (/^gmail-[a-f0-9]{6}$/i.test(cid) && !knownIds.has(cid));
+        if (row && isOrphanLegacy) {
           row.companyId = companyId;
           touched = true;
           moved += 1;
