@@ -56,6 +56,24 @@ export async function PUT(request: Request) {
     }
   })();
 
+  const optionalUrl = (value: unknown, fallback = "") => {
+    if (value === "") return "";
+    if (typeof value !== "string") return fallback;
+    const raw = value.trim().slice(0, 400);
+    if (!raw) return "";
+    try {
+      const parsed = new URL(raw);
+      return parsed.protocol === "https:" ? parsed.toString() : fallback;
+    } catch {
+      return fallback;
+    }
+  };
+
+  const optionalText = (value: unknown, fallback = "", max = 400) => {
+    if (value === "") return "";
+    return typeof value === "string" ? value.trim().slice(0, max) : fallback;
+  };
+
   const next: Settings = {
     ...defaults(companyId),
     ...current,
@@ -69,6 +87,9 @@ export async function PUT(request: Request) {
     welcome: text(body.welcome, current.welcome, 300),
     leadQuestion: text(body.leadQuestion, current.leadQuestion, 300),
     businessDescription: text(body.businessDescription, current.businessDescription, 2000),
+    stripePaymentUrl: optionalUrl(body.stripePaymentUrl, current.stripePaymentUrl ?? ""),
+    paymentButtonLabel: optionalText(body.paymentButtonLabel, current.paymentButtonLabel ?? "Pay securely with Stripe", 80),
+    paymentCatalog: optionalText(body.paymentCatalog, current.paymentCatalog ?? "", 1500),
     openingHours,
     timezone,
     slotMinutes:

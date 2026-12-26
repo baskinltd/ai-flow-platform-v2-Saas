@@ -6,6 +6,7 @@ import { listBookings } from "@/lib/booking/store";
 import { listConversations } from "@/lib/conversations/store";
 import { isStripeReady } from "@/lib/booking/stripe";
 import { BILLING_PLANS } from "@/lib/billing/plans";
+import { subscriptionFor } from "@/lib/billing/store";
 import { getQuotaState } from "@/lib/billing/usage";
 
 export async function GET() {
@@ -13,12 +14,13 @@ export async function GET() {
   const companyId = session?.companyId;
   if (!companyId) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
 
-  const [leads, posts, bookings, threads, quota] = await Promise.all([
+  const [leads, posts, bookings, threads, quota, subscription] = await Promise.all([
     listLeads(companyId),
     listPosts(companyId),
     listBookings(companyId),
     listConversations(companyId),
     getQuotaState(companyId),
+    subscriptionFor(companyId),
   ]);
 
   const month = quota.month;
@@ -28,6 +30,7 @@ export async function GET() {
     plans: BILLING_PLANS,
     current: quota.plan.id,
     paymentsReady: isStripeReady(),
+    hasPortal: Boolean(subscription?.stripeCustomerId),
     usage: {
       month,
       repliesUsed: quota.repliesUsed,

@@ -14,6 +14,7 @@ type Data = {
   plans: Plan[];
   current: string | null;
   paymentsReady: boolean;
+  hasPortal?: boolean;
   usage: {
     month: string;
     repliesUsed?: number;
@@ -30,7 +31,18 @@ export function BillingClient() {
   const [data, setData] = useState<Data | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "unauth" | "error">("loading");
   const [openingPlan, setOpeningPlan] = useState<string | null>(null);
+  const [openingPortal, setOpeningPortal] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("success") === "1") {
+      setNotice("Payment received! Your AI FLOW plan is active and your new limits are unlocked.");
+    } else if (params.get("cancelled") === "1") {
+      setNotice("Checkout was cancelled. Your current plan was not changed.");
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -108,12 +120,33 @@ export function BillingClient() {
     }
   }
 
+  async function openPortal() {
+    setOpeningPortal(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/billing/portal", { method: "POST" });
+      const payload = (await response.json()) as { portalUrl?: string; error?: string };
+      if (!response.ok || !payload.portalUrl) throw new Error(payload.error ?? "Could not open billing portal.");
+      window.location.assign(payload.portalUrl);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not open billing portal.");
+      setOpeningPortal(false);
+    }
+  }
+
   return (
     <div className={s.wrap}>
       <section className={s.usage}>
         <div className={s.usageHead}>
           <h2>This month</h2>
-          <span className="num">{data.usage.month}</span>
+          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+            <span className="num">{data.usage.month}</span>
+            {data.hasPortal && data.paymentsReady && (
+              <button type="button" className="btn btn-ghost btn-sm" disabled={openingPortal} onClick={openPortal}>
+                {openingPortal ? "Opening Stripe…" : "Manage billing & invoices"}
+              </button>
+            )}
+          </div>
         </div>
         <div className={s.tiles}>
           {usage.map((entry) => (
@@ -124,6 +157,13 @@ export function BillingClient() {
           ))}
         </div>
       </section>
+
+      {notice && (
+        <p className={s.warn}>
+          <Check size={18} weight="bold" />
+          {notice}
+        </p>
+      )}
 
       {data.usage.limitReached && (
         <p className={s.warn}>

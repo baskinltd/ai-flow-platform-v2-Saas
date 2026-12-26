@@ -13,6 +13,58 @@ import { confirmBooking, bookingLine, BOOK_MARK, ANY_MARK } from "@/lib/booking/
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getQuotaState, recordReplyUsage } from "@/lib/billing/usage";
 
+const PAY_MARK = /\[\[PAY:([^|\]]+)\|([^\]]+)\]\]/;
+
+function extractAllowedPayUrls(settings: { stripePaymentUrl?: string; paymentCatalog?: string }, isHouse: boolean): string[] {
+  const urls = new Set<string>();
+  if (isHouse) urls.add("/billing");
+  if (settings.stripePaymentUrl?.startsWith("https://")) {
+    urls.add(settings.stripePaymentUrl.trim());
+  }
+  const catalogMatches = settings.paymentCatalog?.match(/https:\/\/[^\s)]+/g) ?? [];
+  for (const raw of catalogMatches) {
+    try {
+      const parsed = new URL(raw.replace(/[.,;]+$/, ""));
+      if (parsed.protocol === "https:") urls.add(parsed.toString());
+    } catch {
+      // ignore invalid URL
+    }
+  }
+  return [...urls];
+}
+
+function resolvePaymentLink(
+  rawText: string,
+  allowedUrls: string[],
+  defaultLabel: string,
+): { text: string; paymentLink?: { label: string; url: string } } {
+  const marker = rawText.match(PAY_MARK);
+  let paymentLink: { label: string; url: string } | undefined;
+
+  if (marker) {
+    const label = marker[1].trim().slice(0, 80) || defaultLabel;
+    const candidate = marker[2].trim();
+    if (allowedUrls.includes(candidate)) {
+      paymentLink = { label, url: candidate };
+    } else if (allowedUrls.length === 1) {
+      paymentLink = { label, url: allowedUrls[0] };
+    }
+  }
+
+  // Also detect if the model pasted one of the exact configured URLs directly
+  if (!paymentLink) {
+    for (const url of allowedUrls) {
+      if (url.startsWith("https://") && rawText.includes(url)) {
+        paymentLink = { label: defaultLabel, url };
+        break;
+      }
+    }
+  }
+
+  const cleaned = rawText.replace(PAY_MARK, "").trim();
+  return { text: cleaned, paymentLink };
+}
+
 const LIMIT_MESSAGES: Record<string, string> = {
   Russian: "Лимит бесплатных AI-ответов на этот месяц исчерпан. Оставьте ваш телефон или email — команда свяжется с вами, а владелец сайта может снять лимит в AI FLOW.",
   "Russian, written in Cyrillic": "Лимит бесплатных AI-ответов на этот месяц исчерпан. Оставьте ваш телефон или email — команда свяжется с вами, а владелец сайта может снять лимит в AI FLOW.",
@@ -161,6 +213,19 @@ export async function POST(request: Request) {
   // Real openings, so the agent offers a time that exists instead of inventing
   // one. Without this "book the appointment" is a claim, not a feature.
   const slots = await freeSlots(settings, { limit: 6 }).catch(() => []);
+  const allowedPayUrls = extractAllowedPayUrls(settings, isHouse);
+  const defaultPayLabel = settings.paymentButtonLabel?.trim() || (isHouse ? "Open Billing & Pay with Stripe" : "Pay securely with Stripe");
+  const paymentPromptLines =
+    allowedPayUrls.length > 0
+      ? [
+          "",
+          "Direct Stripe payment links you may send when the customer wants to buy, pay, subscribe, or leave a deposit:",
+          ...(settings.stripePaymentUrl ? [`  Primary checkout (${defaultPayLabel}): ${settings.stripePaymentUrl}`] : []),
+          ...(settings.paymentCatalog ? [`  Catalog:\n${settings.paymentCatalog}`] : []),
+          ...(isHouse ? ["  AI FLOW subscription checkout: /billing"] : []),
+          "When the customer asks how to pay or wants to checkout right now, reply helpfully and finish the message with [[PAY:Button Label|EXACT_URL]] using ONLY one of the exact URLs listed above. Never invent or alter a payment URL.",
+        ]
+      : [];
 
   const system = [
     `You are ${settings.assistantName || "the assistant"} answering customers for ${settings.companyName || "this business"}.`,
@@ -187,6 +252,7 @@ export async function POST(request: Request) {
     "- Questions about who you are, what AI/model powers you, pricing, how to pay or subscribe, or supported platforms/integrations ARE core business questions — answer them clearly and helpfully using the business description above.",
     "- A question that has nothing to do with this business — the weather, football, politics, homework — is not a lead. Say briefly that it is not something you can help with, name one thing you can, and do not ask for their contact details.",
     `- Write your entire reply in ${answerLanguage(message)}. Support EVERY world language natively — match the customer's exact language and script.`,
+    ...paymentPromptLines,
     ...(slots.length
       ? [
           "",
@@ -237,9 +303,16 @@ export async function POST(request: Request) {
       }).catch(() => null);
     }
 
-    let reply = answer.unsure
+    let rawReply = answer.unsure
       ? await handover(message, settings.leadQuestion)
-      : tidyText(answer.text.replaceAll(UNSURE, "").replace(ANY_MARK, "")).trim().slice(0, 2_000);
+      : answer.text;
+
+    const extractedPay = answer.unsure
+      ? { text: rawReply, paymentLink: undefined }
+      : resolvePaymentLink(rawReply, allowedPayUrls, defaultPayLabel);
+
+    let reply = tidyText(extractedPay.text.replaceAll(UNSURE, "").replace(ANY_MARK, "")).trim().slice(0, 2_000);
+    const paymentLink = extractedPay.paymentLink;
 
     // the marker said yes but the calendar said no: somebody took the slot
     // between the offer and the answer, and the customer has to hear that
@@ -283,6 +356,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       reply,
+      ...(paymentLink ? { paymentLink } : {}),
       via: answer.via,
       weight: answer.weight,
       remaining,

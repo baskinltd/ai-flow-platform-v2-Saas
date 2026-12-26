@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Buildings, CalendarCheck, MegaphoneSimple, Robot, FloppyDisk } from "@phosphor-icons/react";
+import { Buildings, CalendarCheck, CreditCard, MegaphoneSimple, Robot, FloppyDisk } from "@phosphor-icons/react";
 import { INDUSTRIES, TONES, GOALS, DAY_KEYS, type DayKey, type Settings } from "@/lib/settings/options";
 import s from "./settings.module.css";
 
@@ -279,6 +279,43 @@ export function SettingsForm({ canEdit }: { canEdit: boolean }) {
           <b>{settings.contentPerWeek}</b> a week
           <span>{settings.contentPerWeek >= 7 ? ` — about ${Math.round((settings.contentPerWeek / 7) * 10) / 10} a day` : ""}</span>
         </p>
+      </section>
+
+      <section className={s.panel}>
+        <div className={s.panelHead}>
+          <CreditCard size={26} weight="fill" />
+          <h2>Stripe payments in chat</h2>
+        </div>
+        <p className={s.hint}>
+          Paste your own Stripe Payment Link(s) from your Stripe Dashboard. Whenever a visitor asks to buy, pay, or leave a deposit, Flo drops a clickable Stripe checkout button directly inside the chat and the money goes straight to your Stripe account.
+        </p>
+
+        <label htmlFor="stripe-payment-url">Primary Stripe Payment Link</label>
+        <input
+          id="stripe-payment-url"
+          type="url"
+          value={settings.stripePaymentUrl ?? ""}
+          onChange={(e) => set("stripePaymentUrl", e.target.value)}
+          placeholder="https://buy.stripe.com/..."
+        />
+
+        <label htmlFor="payment-button-label">Checkout button text</label>
+        <input
+          id="payment-button-label"
+          value={settings.paymentButtonLabel ?? ""}
+          onChange={(e) => set("paymentButtonLabel", e.target.value)}
+          placeholder="Pay securely with Stripe"
+        />
+
+        <label htmlFor="payment-catalog">Product &amp; service payment links (optional, one per line)</label>
+        <textarea
+          id="payment-catalog"
+          rows={4}
+          value={settings.paymentCatalog ?? ""}
+          onChange={(e) => set("paymentCatalog", e.target.value)}
+          placeholder={"Haircut — $45 — https://buy.stripe.com/...\nBooking deposit — $20 — https://buy.stripe.com/..."}
+        />
+        <p className={s.hint}>Only exact HTTPS links saved here are allowed — Flo can never invent or alter a payment URL.</p>
       </section>
 
       <div className={s.actions}>

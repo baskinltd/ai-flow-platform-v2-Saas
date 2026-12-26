@@ -1,13 +1,14 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp, ChatCircleDots, Microphone, SpeakerHigh, SpeakerSlash, Stop, X } from "@phosphor-icons/react";
+import { ArrowUp, ChatCircleDots, CreditCard, Microphone, SpeakerHigh, SpeakerSlash, Stop, X } from "@phosphor-icons/react";
 import type { Mood } from "./moods";
 import { Mascot } from "./mascot";
 import { hush, playFloCue, say, warmVoices } from "./speech";
 import s from "./sales-chat.module.css";
 
-type Message = { role: "agent" | "customer"; text: string };
+type PaymentLink = { label: string; url: string };
+type Message = { role: "agent" | "customer"; text: string; paymentLink?: PaymentLink };
 
 const STORE = "ai_flow_chat_v1";
 
@@ -189,7 +190,7 @@ export function SalesChat() {
 
   /** Reveals the reply the way a person types it, then commits it to the log. */
   const reveal = useCallback(
-    (text: string) => {
+    (text: string, paymentLink?: PaymentLink) => {
       speak(text);
       let index = 0;
       const step = () => {
@@ -200,7 +201,7 @@ export function SalesChat() {
         } else {
           revealTimer.current = null;
           setTyping("");
-          setMessages((current) => [...current, { role: "agent", text }]);
+          setMessages((current) => [...current, { role: "agent", text, ...(paymentLink ? { paymentLink } : {}) }]);
         }
       };
       step();
@@ -255,11 +256,12 @@ export function SalesChat() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ message, visitorId: visitorId() }),
         });
-        const data = (await response.json()) as { reply?: string; message?: string };
+        const data = (await response.json()) as { reply?: string; message?: string; paymentLink?: PaymentLink };
         reveal(
           response.ok && data.reply
             ? data.reply
             : data.message || "I cannot reach my brain right now. Book a demo and a person will pick this up.",
+          response.ok ? data.paymentLink : undefined,
         );
       } catch {
         reveal("I cannot reach my brain right now. Book a demo and a person will pick this up.");
@@ -419,7 +421,19 @@ export function SalesChat() {
 
           <div className={s.log} ref={scroller} aria-live="polite">
             {messages.map((message, index) => (
-              <p key={`${message.role}-${index}`} data-role={message.role}>{message.text}</p>
+              <div key={`${message.role}-${index}`} className={s.msg} data-role={message.role}>
+                <p data-role={message.role}>{message.text}</p>
+                {message.paymentLink && (
+                  <a
+                    href={message.paymentLink.url}
+                    target={message.paymentLink.url.startsWith("http") ? "_blank" : undefined}
+                    rel={message.paymentLink.url.startsWith("http") ? "noopener noreferrer" : undefined}
+                    className={s.payBtn}
+                  >
+                    <CreditCard size={16} weight="fill" /> {message.paymentLink.label} →
+                  </a>
+                )}
+              </div>
             ))}
             {typing && <p data-role="agent">{typing}<i className={s.caret} /></p>}
             {(loading || transcribing) && !typing && (

@@ -1,13 +1,14 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp, Microphone, SpeakerHigh, SpeakerSlash, Stop } from "@phosphor-icons/react";
+import { ArrowUp, CreditCard, Microphone, SpeakerHigh, SpeakerSlash, Stop } from "@phosphor-icons/react";
 import type { Mood } from "@/components/moods";
 import { Mascot } from "@/components/mascot";
 import { hush, playFloCue, say, warmVoices } from "@/components/speech";
 import s from "./embed.module.css";
 
-type Message = { role: "agent" | "customer"; text: string };
+type PaymentLink = { label: string; url: string };
+type Message = { role: "agent" | "customer"; text: string; paymentLink?: PaymentLink };
 
 const PET_QUIPS = [
   "Woof! Tap the mic or type a question.",
@@ -136,7 +137,7 @@ export function EmbedChat({
   }, [releaseMic]);
 
   const reveal = useCallback(
-    (text: string) => {
+    (text: string, paymentLink?: PaymentLink) => {
       if (voice) {
         setTalking(false);
         say(text, { companyId, onStart: () => setTalking(true), onEnd: () => setTalking(false) });
@@ -149,7 +150,7 @@ export function EmbedChat({
         else {
           timer.current = null;
           setTyping("");
-          setMessages((current) => [...current, { role: "agent", text }]);
+          setMessages((current) => [...current, { role: "agent", text, ...(paymentLink ? { paymentLink } : {}) }]);
         }
       };
       step();
@@ -173,9 +174,17 @@ export function EmbedChat({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ message, companyId, visitorId: visitorId(companyId) }),
         });
-        const data = (await response.json()) as { reply?: string; message?: string; limitReached?: boolean };
+        const data = (await response.json()) as {
+          reply?: string;
+          message?: string;
+          limitReached?: boolean;
+          paymentLink?: PaymentLink;
+        };
         if (data.limitReached) setLimitReached(true);
-        reveal(response.ok && data.reply ? data.reply : data.message || "I cannot reach my brain right now. Leave your email and a person will come back to you.");
+        reveal(
+          response.ok && data.reply ? data.reply : data.message || "I cannot reach my brain right now. Leave your email and a person will come back to you.",
+          response.ok ? data.paymentLink : undefined,
+        );
       } catch {
         reveal("I cannot reach my brain right now. Leave your email and a person will come back to you.");
       } finally {
@@ -305,7 +314,19 @@ export function EmbedChat({
 
       <div className={s.log} ref={scroller} aria-live="polite">
         {messages.map((message, index) => (
-          <p key={`${message.role}-${index}`} data-role={message.role}>{message.text}</p>
+          <div key={`${message.role}-${index}`} className={s.msg} data-role={message.role}>
+            <p data-role={message.role}>{message.text}</p>
+            {message.paymentLink && (
+              <a
+                href={message.paymentLink.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={s.payBtn}
+              >
+                <CreditCard size={16} weight="fill" /> {message.paymentLink.label} →
+              </a>
+            )}
+          </div>
         ))}
         {typing && <p data-role="agent">{typing}<i className={s.caret} /></p>}
         {(loading || transcribing) && !typing && <p data-role="agent" className={s.dots}><span /><span /><span /></p>}

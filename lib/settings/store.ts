@@ -26,6 +26,9 @@ export function defaults(companyId: string): Settings {
     bookingEnabled: true,
     contentAuto: false,
     contentPerWeek: 7,
+    stripePaymentUrl: "",
+    paymentButtonLabel: "Pay securely with Stripe",
+    paymentCatalog: "",
     updatedAt: new Date().toISOString(),
   };
 }

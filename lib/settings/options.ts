@@ -55,5 +55,9 @@ export type Settings = {
   /** The content factory tops the queue up on its own when this is on. */
   contentAuto: boolean;
   contentPerWeek: number;
+  /** Store's own Stripe Payment Link(s) so Flo can send checkout buttons directly in chat. */
+  stripePaymentUrl?: string;
+  paymentButtonLabel?: string;
+  paymentCatalog?: string;
   updatedAt: string;
 };
