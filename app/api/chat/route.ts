@@ -33,8 +33,11 @@ function extractAllowedPayUrls(settings: { stripePaymentUrl?: string; paymentCat
   return [...urls];
 }
 
+const PAY_INTENT = /\b(pay|payment|stripe|buy|checkout|subscribe|subscription|upgrade|billing|plan|plans|price|pricing|оплат|купит|подпис|тариф|цен[аыу])\b/i;
+
 function resolvePaymentLink(
   rawText: string,
+  userMessage: string,
   allowedUrls: string[],
   defaultLabel: string,
 ): { text: string; paymentLink?: { label: string; url: string } } {
@@ -59,6 +62,12 @@ function resolvePaymentLink(
         break;
       }
     }
+  }
+
+  // Safety net: if the user explicitly asked to pay/subscribe and the workspace has
+  // a configured Stripe checkout link, always surface the clickable Stripe button.
+  if (!paymentLink && allowedUrls.length > 0 && PAY_INTENT.test(userMessage)) {
+    paymentLink = { label: defaultLabel, url: allowedUrls[0] };
   }
 
   const cleaned = rawText.replace(PAY_MARK, "").trim();
@@ -282,7 +291,7 @@ export async function POST(request: Request) {
           ].join("\n")
         : message,
       temperature: 0.4,
-      maxTokens: 400,
+      maxTokens: 900,
       weight: weigh(message),
     });
 
@@ -309,7 +318,7 @@ export async function POST(request: Request) {
 
     const extractedPay = answer.unsure
       ? { text: rawReply, paymentLink: undefined }
-      : resolvePaymentLink(rawReply, allowedPayUrls, defaultPayLabel);
+      : resolvePaymentLink(rawReply, message, allowedPayUrls, defaultPayLabel);
 
     let reply = tidyText(extractedPay.text.replaceAll(UNSURE, "").replace(ANY_MARK, "")).trim().slice(0, 2_000);
     const paymentLink = extractedPay.paymentLink;
