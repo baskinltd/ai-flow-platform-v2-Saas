@@ -40,8 +40,8 @@ export async function GET(request: Request) {
 
   const clientKey = process.env.TIKTOK_CLIENT_KEY;
   const clientSecret = process.env.TIKTOK_CLIENT_SECRET;
-  const redirectUri = process.env.TIKTOK_REDIRECT_URI;
-  if (!clientKey || !clientSecret || !redirectUri) return returnTo(request, "not_configured");
+  const redirectUri = process.env.TIKTOK_REDIRECT_URI || publicUrl("/api/social/callback/tiktok", request).toString();
+  if (!clientKey || !clientSecret) return returnTo(request, "not_configured");
 
   const tokenResponse = await fetch("https://open.tiktokapis.com/v2/oauth/token/", {
     method: "POST",

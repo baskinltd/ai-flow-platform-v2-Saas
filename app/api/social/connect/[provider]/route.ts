@@ -32,8 +32,8 @@ export async function GET(request: Request, context: RouteContext<"/api/social/c
   destination.searchParams.set("state", state);
   if (provider === "tiktok") {
     const clientKey = process.env.TIKTOK_CLIENT_KEY;
-    const redirectUri = process.env.TIKTOK_REDIRECT_URI;
-    if (!clientKey || !redirectUri) {
+    const redirectUri = process.env.TIKTOK_REDIRECT_URI || publicUrl("/api/social/callback/tiktok", request).toString();
+    if (!clientKey) {
       return NextResponse.redirect(publicUrl("/social-accounts?setup=tiktok", request));
     }
     destination.searchParams.set("client_key", clientKey);
@@ -42,9 +42,9 @@ export async function GET(request: Request, context: RouteContext<"/api/social/c
     destination.searchParams.set("redirect_uri", redirectUri);
   }
   if (provider === "meta") {
-    const clientId = process.env.FACEBOOK_CLIENT_ID;
-    const redirectUri = process.env.FACEBOOK_REDIRECT_URI;
-    if (!clientId || !redirectUri) {
+    const clientId = process.env.FACEBOOK_CLIENT_ID || process.env.META_APP_ID;
+    const redirectUri = process.env.FACEBOOK_REDIRECT_URI || publicUrl("/api/social/callback/meta", request).toString();
+    if (!clientId) {
       return NextResponse.redirect(publicUrl("/social-accounts?setup=meta", request));
     }
     destination.searchParams.set("client_id", clientId);

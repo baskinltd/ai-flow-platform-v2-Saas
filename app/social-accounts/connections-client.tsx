@@ -27,9 +27,23 @@ export function ConnectionsClient({ canEdit }: { canEdit: boolean }) {
   useEffect(() => {
     void load();
     const params = new URLSearchParams(window.location.search);
+    const setup = params.get("setup");
     const status = params.get("meta") || params.get("tiktok") || params.get("whatsapp");
-    if (status === "connected") setNote("Connected. AI FLOW can now use this account.");
-    else if (status && status !== "not_configured") setNote("Connection was not finished. Try again and approve the requested access.");
+    if (status === "connected" || status === "facebook_connected") {
+      setNote(
+        status === "facebook_connected"
+          ? "Facebook Page connected. Link an Instagram Business account to that Page to enable Instagram too."
+          : "Connected. AI FLOW can now use this account.",
+      );
+    } else if (setup === "whatsapp") {
+      setNote("WhatsApp Business one-click OAuth is not configured on this server yet (WHATSAPP_OAUTH_URL).");
+    } else if (setup) {
+      setNote(`${setup.toUpperCase()} connection is not configured on this server yet.`);
+    } else if (status === "not_configured") {
+      setNote("OAuth credentials for this channel are missing on the server.");
+    } else if (status) {
+      setNote(`Connection was not finished (${status}). Try again and approve the requested access.`);
+    }
   }, [load]);
 
   const metaReady = rows.some((row) => META_CHANNELS.has(row.channel) && row.connected);

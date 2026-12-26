@@ -24,10 +24,10 @@ export async function GET(request: Request) {
   if (providerError) return returnTo(request, providerError);
   if (!code || !state || !expectedState || state !== expectedState) return returnTo(request, "invalid_state");
 
-  const clientId = process.env.FACEBOOK_CLIENT_ID;
-  const clientSecret = process.env.FACEBOOK_CLIENT_SECRET;
-  const redirectUri = process.env.FACEBOOK_REDIRECT_URI;
-  if (!clientId || !clientSecret || !redirectUri) return returnTo(request, "not_configured");
+  const clientId = process.env.FACEBOOK_CLIENT_ID || process.env.META_APP_ID;
+  const clientSecret = process.env.FACEBOOK_CLIENT_SECRET || process.env.META_APP_SECRET;
+  const redirectUri = process.env.FACEBOOK_REDIRECT_URI || publicUrl("/api/social/callback/meta", request).toString();
+  if (!clientId || !clientSecret) return returnTo(request, "not_configured");
 
   const tokenUrl = new URL("https://graph.facebook.com/v21.0/oauth/access_token");
   tokenUrl.searchParams.set("client_id", clientId);
