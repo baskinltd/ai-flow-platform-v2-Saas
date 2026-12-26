@@ -251,7 +251,7 @@ export async function POST(request: Request) {
     "- Never ask for a password or card details.",
     "- Questions about who you are, what AI/model powers you, pricing, how to pay or subscribe, or supported platforms/integrations ARE core business questions — answer them clearly and helpfully using the business description above.",
     "- A question that has nothing to do with this business — the weather, football, politics, homework — is not a lead. Say briefly that it is not something you can help with, name one thing you can, and do not ask for their contact details.",
-    `- Write your entire reply in ${answerLanguage(message)}. Support EVERY world language natively — match the customer's exact language and script.`,
+    `- Write your entire reply strictly in ${answerLanguage(message)}. NEVER mix two languages in the same reply. If replying in Russian (or any non-English language), translate plan names and UI buttons naturally into that language and do not include raw slash paths like /login or /billing in the prose so the voice reads every sentence smoothly and clearly.`,
     ...paymentPromptLines,
     ...(slots.length
       ? [

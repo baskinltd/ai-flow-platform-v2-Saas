@@ -3,7 +3,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { getQuotaState } from "@/lib/billing/usage";
 
 const DALMATIAN_STYLE =
-  "Speak naturally in the exact language of the text below with native pronunciation and rhythm, in a warm, charismatic, upbeat, slightly playful voice — like a clever, friendly talking Dalmatian companion named Flo:";
+  "Speak in a soft, warm, calm, reassuring male voice with smooth, natural conversational pacing — like a gentle, friendly talking companion named Flo. Pronounce every word cleanly in the exact language of the text below, never rushed, never loud, never robotic:";
 
 /** Wraps raw 16-bit mono PCM (24 kHz from Gemini TTS) in a standard RIFF WAV header. */
 function pcmToWav(pcm: Buffer, sampleRate = 24_000, channels = 1, bitsPerSample = 16): Buffer {
@@ -70,12 +70,12 @@ export async function POST(request: Request) {
     }
   }
 
-  // 1. Google Gemini Native TTS — expressive, multilingual neural voice ("Puck")
+  // 1. Google Gemini Native TTS — soft, warm multilingual male voice ("Enceladus" / "Puck")
   const geminiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY)?.trim();
   if (geminiKey) {
     try {
       const model = process.env.GEMINI_TTS_MODEL || "gemini-2.5-flash-preview-tts";
-      const voiceName = process.env.GEMINI_TTS_VOICE || "Puck";
+      const voiceName = process.env.GEMINI_TTS_VOICE || "Enceladus";
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`,
         {
@@ -135,7 +135,7 @@ export async function POST(request: Request) {
         },
         body: JSON.stringify({
           model,
-          voice: process.env.OPENAI_TTS_VOICE || "ballad",
+          voice: process.env.OPENAI_TTS_VOICE || "onyx",
           input: text,
           ...(model === "gpt-4o-mini-tts" ? { instructions: DALMATIAN_STYLE } : {}),
           response_format: "mp3",
@@ -165,8 +165,8 @@ export async function POST(request: Request) {
       const model = isArabic
         ? "canopylabs/orpheus-arabic-saudi"
         : process.env.GROQ_TTS_MODEL || "canopylabs/orpheus-v1-english";
-      const voice = isArabic ? "fahad" : process.env.GROQ_TTS_VOICE || "austin";
-      const input = isArabic ? text.slice(0, 195) : `[cheerful] ${text}`.slice(0, 195);
+      const voice = isArabic ? "fahad" : process.env.GROQ_TTS_VOICE || "daniel";
+      const input = text.slice(0, 195);
 
       const res = await fetch("https://api.groq.com/openai/v1/audio/speech", {
         method: "POST",

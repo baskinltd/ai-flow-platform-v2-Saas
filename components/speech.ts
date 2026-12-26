@@ -3,47 +3,42 @@
 import { isTranslitRussian, toCyrillic } from "./translit";
 
 /**
- * Script-level detection covering major world writing systems, ordered with
- * specific regional distinctions before shared script blocks.
+ * Script-level detection for the FULL message (never switched mid-reply!).
  */
 const SCRIPTS: [RegExp, string][] = [
-  // Distinct Cyrillic languages before generic Russian
   [/[іїєґІЇЄҐ]/, "uk-UA"],
   [/[әғқңөұүһӘҒҚҢӨҰҮҺ]/, "kk-KZ"],
   [/[ўЎ]/, "be-BY"],
   [/[ђјљњћџЂЈЉЊЋЏ]/, "sr-RS"],
   [/[\u0400-\u04ff]/, "ru-RU"],
 
-  // Persian & Urdu letters before generic Arabic
   [/[پچژگک]/, "fa-IR"],
   [/[ٹڈڑںے]/, "ur-PK"],
   [/[\u0600-\u06ff]/, "ar-SA"],
 
-  // Other distinct scripts around the world
-  [/[\u0530-\u058f]/, "hy-AM"], // Armenian
-  [/[\u10a0-\u10ff]/, "ka-GE"], // Georgian
-  [/[\u0370-\u03ff]/, "el-GR"], // Greek
-  [/[\u0590-\u05ff]/, "he-IL"], // Hebrew
-  [/[\u0900-\u097f]/, "hi-IN"], // Hindi / Devanagari
-  [/[\u0980-\u09ff]/, "bn-IN"], // Bengali
-  [/[\u0a00-\u0a7f]/, "pa-IN"], // Punjabi (Gurmukhi)
-  [/[\u0a80-\u0aff]/, "gu-IN"], // Gujarati
-  [/[\u0b80-\u0bff]/, "ta-IN"], // Tamil
-  [/[\u0c00-\u0c7f]/, "te-IN"], // Telugu
-  [/[\u0c80-\u0cff]/, "kn-IN"], // Kannada
-  [/[\u0d00-\u0d7f]/, "ml-IN"], // Malayalam
-  [/[\u0d80-\u0dff]/, "si-LK"], // Sinhala
-  [/[\u0e00-\u0e7f]/, "th-TH"], // Thai
-  [/[\u0e80-\u0eff]/, "lo-LA"], // Lao
-  [/[\u1000-\u109f]/, "my-MM"], // Myanmar
-  [/[\u1780-\u17ff]/, "km-KH"], // Khmer
-  [/[\u1200-\u137f]/, "am-ET"], // Amharic / Ethiopic
-  [/[\uac00-\ud7af]/, "ko-KR"], // Korean
-  [/[\u3040-\u30ff]/, "ja-JP"], // Japanese (Kana)
-  [/[\u4e00-\u9fff]/, "zh-CN"], // Chinese
+  [/[\u0530-\u058f]/, "hy-AM"],
+  [/[\u10a0-\u10ff]/, "ka-GE"],
+  [/[\u0370-\u03ff]/, "el-GR"],
+  [/[\u0590-\u05ff]/, "he-IL"],
+  [/[\u0900-\u097f]/, "hi-IN"],
+  [/[\u0980-\u09ff]/, "bn-IN"],
+  [/[\u0a00-\u0a7f]/, "pa-IN"],
+  [/[\u0a80-\u0aff]/, "gu-IN"],
+  [/[\u0b80-\u0bff]/, "ta-IN"],
+  [/[\u0c00-\u0c7f]/, "te-IN"],
+  [/[\u0c80-\u0cff]/, "kn-IN"],
+  [/[\u0d00-\u0d7f]/, "ml-IN"],
+  [/[\u0d80-\u0dff]/, "si-LK"],
+  [/[\u0e00-\u0e7f]/, "th-TH"],
+  [/[\u0e80-\u0eff]/, "lo-LA"],
+  [/[\u1000-\u109f]/, "my-MM"],
+  [/[\u1780-\u17ff]/, "km-KH"],
+  [/[\u1200-\u137f]/, "am-ET"],
+  [/[\uac00-\ud7af]/, "ko-KR"],
+  [/[\u3040-\u30ff]/, "ja-JP"],
+  [/[\u4e00-\u9fff]/, "zh-CN"],
 ];
 
-/** Latin-script languages distinguished by diacritics and high-frequency words. */
 const LATIN: [RegExp, string][] = [
   [/[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/gi, "vi-VN"],
   [/[ğışçöüĞİŞÇÖÜ]|\b(bir|için|çok|ve|bu|ne|nasıl|teşekkür|merhaba|evet)\b/gi, "tr-TR"],
@@ -65,21 +60,51 @@ const LATIN: [RegExp, string][] = [
   [/\b(habari|asante|ndiyo|hapana|karibu|tafadhali|sana|kwa|na)\b/gi, "sw-KE"],
 ];
 
-/**
- * Detects the BCP-47 language code of a piece of text across 45+ world
- * languages/scripts and cleans markup so it sounds natural when spoken aloud.
- */
-export function langOf(text: string): { lang: string; speak: string } {
-  const cleaned = text
+function cleanMarkup(text: string): string {
+  return text
     .replace(/https?:\/\/\S+/g, "")
-    .replace(/[*_`#✓]/g, "")
+    .replace(/\/(?:login|billing|install|dashboard|settings|calendar)\b/gi, "")
+    .replace(/[*_`#✓→🐾💳]/g, "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/**
+ * Smooths common English product terms when spoken by a Russian voice so the
+ * synthesizer never stumbles or switches accents mid-sentence.
+ */
+function smoothForLang(text: string, lang: string): string {
+  if (!lang.toLowerCase().startsWith("ru")) return text;
+  return text
+    .replace(/\bAI\s*FLOW\b/gi, "Эй Ай Флоу")
+    .replace(/\bWordPress\b/gi, "Вордпресс")
+    .replace(/\bShopify\b/gi, "Шопифай")
+    .replace(/\bStripe\b/gi, "Страйп")
+    .replace(/\bWhatsApp\b/gi, "Вотсап")
+    .replace(/\bInstagram\b/gi, "Инстаграм")
+    .replace(/\bFacebook\b/gi, "Фейсбук")
+    .replace(/\bMessenger\b/gi, "Мессенджер")
+    .replace(/\bFlo\b/g, "Фло")
+    .replace(/\$(\d+)\s*\/\s*(?:mo|month|мес)/gi, "$1 долларов в месяц")
+    .replace(/\$(\d+)/g, "$1 долларов");
+}
+
+/**
+ * Detects ONE locked BCP-47 language for the entire message so speech never
+ * flips languages or voices halfway through a reply.
+ */
+export function langOf(text: string): { lang: string; speak: string } {
+  const cleaned = cleanMarkup(text);
 
   for (const [pattern, lang] of SCRIPTS) {
-    if (pattern.test(cleaned)) return { lang, speak: cleaned };
+    if (pattern.test(cleaned)) {
+      return { lang, speak: smoothForLang(cleaned, lang) };
+    }
   }
-  if (isTranslitRussian(cleaned)) return { lang: "ru-RU", speak: toCyrillic(cleaned) };
+  if (isTranslitRussian(cleaned)) {
+    const cyr = toCyrillic(cleaned);
+    return { lang: "ru-RU", speak: smoothForLang(cyr, "ru-RU") };
+  }
 
   let best = { lang: "en-US", hits: 0 };
   for (const [pattern, lang] of LATIN) {
@@ -97,8 +122,7 @@ let activeAbort: AbortController | null = null;
 let audioCtx: AudioContext | null = null;
 
 /**
- * Tiny playful Dalmatian audio cue synthesized via Web Audio API (zero external files).
- * Gives Flo a friendly, subtle animated-buddy chime when petted or greeting.
+ * Tiny playful Dalmatian audio cue synthesized via Web Audio API.
  */
 export function playFloCue(kind: "pet" | "open" = "pet") {
   if (typeof window === "undefined") return;
@@ -120,7 +144,7 @@ export function playFloCue(kind: "pet" | "open" = "pet") {
       osc.frequency.setValueAtTime(freq, start);
       osc.frequency.exponentialRampToValueAtTime(freq * 1.12, start + 0.055);
       gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(0.065, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.055, start + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.09);
       osc.connect(gain);
       gain.connect(audioCtx.destination);
@@ -145,27 +169,30 @@ export function warmVoices() {
 const NOVELTY =
   /albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|good news|jester|junior|organ|ralph|superstar|trinoids|whisper|wobble|zarvox|hysterical|pipe|grandma|grandpa|rocko|shelley|sandy|eddy|flo|reed|fred|kathy|princess|bruce|agnes|victoria/i;
 
-/** Expressive, warm conversational voices across major world languages. */
-const FAVOURED: Record<string, RegExp> = {
-  en: /andrew|brian|daniel|evan|nathan|ava|samantha|allison|serena|aria|google|natural|neural/i,
-  ru: /dmitry|yuri|pavel|milena|katya|svetlana|dariya|google|natural|neural/i,
-  uk: /ostap|polina|lesya|google|natural|neural/i,
-  es: /alvaro|elvira|monica|jorge|paulina|google|natural|neural/i,
-  fr: /henri|denise|thomas|amelie|audrey|google|natural|neural/i,
-  de: /conrad|katja|anna|markus|google|natural|neural/i,
-  it: /diego|elsa|alice|luca|google|natural|neural/i,
-  pt: /antonio|francisca|luciana|joana|google|natural|neural/i,
-  pl: /marek|zofia|zosia|google|natural|neural/i,
-  tr: /ahmet|emel|yelda|google|natural|neural/i,
-  ar: /hamed|zariyah|maged|tarik|google|natural|neural/i,
-  he: /avri|hila|carmit|google|natural|neural/i,
-  hi: /madhur|swara|lekha|google|natural|neural/i,
-  zh: /yunxi|xiaoxiao|tingting|sinji|google|natural|neural/i,
-  ja: /keita|nanami|kyoko|otoya|google|natural|neural/i,
-  ko: /injoon|sunhi|yuna|google|natural|neural/i,
+/**
+ * Consistent soft, warm male voices ranked first across languages so Flo never
+ * jumps between male and female personas.
+ */
+const SOFT_MALE: Record<string, RegExp> = {
+  en: /daniel|andrew|brian|evan|nathan|guy|arthur|aaron|oliver|ryan|christopher/i,
+  ru: /yuri|dmitry|pavel|maxim|aleksandr|sergey/i,
+  uk: /ostap|dmytro/i,
+  es: /alvaro|jorge|diego|carlos|tomas/i,
+  fr: /henri|thomas|nicolas|remy/i,
+  de: /conrad|markus|florian|stefan|martin/i,
+  it: /diego|luca|giuseppe/i,
+  pt: /antonio|fabio|duarte|felipe/i,
+  pl: /marek|adam/i,
+  tr: /ahmet|cem/i,
+  ar: /hamed|tarik|maged|shakir/i,
+  he: /avri/i,
+  hi: /madhur|rishi/i,
+  zh: /yunxi|yunjian|yunyang/i,
+  ja: /keita|otoya/i,
+  ko: /injoon|hyunsu/i,
 };
 
-function pickVoice(lang: string) {
+function pickVoice(lang: string): SpeechSynthesisVoice | null {
   if (typeof window === "undefined" || !window.speechSynthesis) return null;
   if (!cache.length) cache = window.speechSynthesis.getVoices();
   const tag = lang.toLowerCase();
@@ -175,14 +202,15 @@ function pickVoice(lang: string) {
   const family = cache.filter((v) => norm(v).startsWith(root) && !NOVELTY.test(v.name));
   if (!family.length) return null;
 
-  const favoured = FAVOURED[root];
+  const male = SOFT_MALE[root];
   const score = (v: SpeechSynthesisVoice) => {
     let n = 0;
+    // Strongly prefer a consistent warm male voice so gender never jumps
+    if (male?.test(v.name)) n += 20;
     if (/natural|neural|online/i.test(v.name)) n += 12;
-    if (/premium|enhanced/i.test(v.name)) n += 9;
-    if (favoured?.test(v.name)) n += 7;
-    if (!v.localService) n += 6;
-    if (/google|microsoft/i.test(v.name)) n += 5;
+    if (/premium|enhanced/i.test(v.name)) n += 10;
+    if (!v.localService) n += 5;
+    if (/google|microsoft/i.test(v.name)) n += 4;
     if (norm(v) === tag) n += 2;
     if (v.default) n += 1;
     return n;
@@ -191,7 +219,7 @@ function pickVoice(lang: string) {
   return [...family].sort((a, b) => score(b) - score(a))[0] ?? null;
 }
 
-function chunk(text: string, maxLen = 185) {
+function chunk(text: string, maxLen = 180) {
   return text
     .replace(/\s+/g, " ")
     .split(/(?<=[.!?…。！？])\s*/)
@@ -224,19 +252,23 @@ export function hush() {
   if (typeof window !== "undefined") window.speechSynthesis?.cancel();
 }
 
-function speakChunkBrowser(speak: string, lang: string, runId: number): Promise<void> {
+function speakChunkBrowser(
+  speak: string,
+  lang: string,
+  voice: SpeechSynthesisVoice | null,
+  runId: number,
+): Promise<void> {
   return new Promise((resolve) => {
     if (typeof window === "undefined" || !window.speechSynthesis || runId !== activeRun) {
       resolve();
       return;
     }
-    const voice = pickVoice(lang);
     const utterance = new SpeechSynthesisUtterance(speak);
     utterance.lang = lang;
     if (voice) utterance.voice = voice;
-    // Lively, friendly, upbeat Dalmatian buddy cadence without sounding synthetic.
-    utterance.rate = 1.05;
-    utterance.pitch = 1.07;
+    // Soft, smooth, calm conversational tone — never rushed or squeaky.
+    utterance.rate = 0.96;
+    utterance.pitch = 0.98;
     utterance.onend = () => resolve();
     utterance.onerror = () => resolve();
     window.speechSynthesis.speak(utterance);
@@ -291,23 +323,28 @@ function playBlob(blob: Blob, runId: number): Promise<boolean> {
 }
 
 /**
- * Speaks `text` aloud in any world language using expressive neural TTS
- * (/api/tts — Gemini Puck, OpenAI gpt-4o-mini-tts, or Groq Orpheus),
- * seamlessly falling back to the exact native BCP-47 browser voice.
+ * Speaks `text` aloud with ONE locked language and ONE consistent soft voice
+ * across the entire reply — never switching languages or male/female voices mid-answer.
  */
 export function say(text: string, { onStart, onEnd, companyId }: Speaking = {}) {
   if (typeof window === "undefined") return false;
 
   hush();
   const runId = activeRun;
-  const parts = chunk(text, 185);
+
+  // Lock language & voice ONCE for the entire reply so it never flips mid-sentence!
+  const { lang, speak } = langOf(text);
+  const parts = chunk(speak, 180);
   if (!parts.length) return false;
 
+  const lockedBrowserVoice = pickVoice(lang);
   const controller = new AbortController();
   activeAbort = controller;
 
   void (async () => {
     let started = false;
+    let neuralAvailable = true;
+
     const markStart = () => {
       if (!started && runId === activeRun) {
         started = true;
@@ -318,21 +355,24 @@ export function say(text: string, { onStart, onEnd, companyId }: Speaking = {}) 
     try {
       for (const part of parts) {
         if (runId !== activeRun) return;
-        const { lang, speak } = langOf(part);
-        if (!speak) continue;
+        if (!part) continue;
 
-        const neural = await fetchNeuralChunk(speak, lang, controller.signal, companyId);
-        if (runId !== activeRun) return;
+        if (neuralAvailable) {
+          const neural = await fetchNeuralChunk(part, lang, controller.signal, companyId);
+          if (runId !== activeRun) return;
 
-        if (neural) {
-          markStart();
-          const played = await playBlob(neural, runId);
-          if (played) continue;
+          if (neural) {
+            markStart();
+            const played = await playBlob(neural, runId);
+            if (played) continue;
+          }
+          // Lock to the single browser voice for the rest of this reply so two voices never mix
+          neuralAvailable = false;
         }
 
         if (runId !== activeRun) return;
         markStart();
-        await speakChunkBrowser(speak, lang, runId);
+        await speakChunkBrowser(part, lang, lockedBrowserVoice, runId);
       }
     } finally {
       if (runId === activeRun) {

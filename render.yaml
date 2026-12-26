@@ -51,7 +51,7 @@ services:
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_TTS_VOICE
-        value: Puck
+        value: Enceladus
       - key: OPENROUTER_API_KEY
         sync: false
       - key: GOOGLE_CLIENT_ID
