@@ -1,6 +1,6 @@
 .root {
   --panel-w: min(390px, calc(100vw - 32px));
-  --panel-h: clamp(320px, calc(100dvh - 188px), 540px);
+  --panel-h: clamp(300px, calc(100dvh - 256px), 470px);
   position: relative;
   z-index: 100;
 }
@@ -61,7 +61,7 @@
   z-index: 61;
   width: var(--panel-w);
   height: var(--panel-h);
-  max-height: calc(100dvh - 176px);
+  max-height: calc(100dvh - 240px);
   border: 1px solid var(--line);
   border-radius: var(--r-panel);
   background: var(--surface);
@@ -312,36 +312,36 @@
   .launcher, .flo { transition: none; }
 }
 
-/* --- Flo standing beside the launcher (closed) or beside the bottom-left
-   of the chat panel (open on wide desktop) — NEVER near the top header --- */
+/* --- Flo sits full-body right above the launcher (closed) and perches BIG &
+   uncropped on top of the open chat panel, safely below the top navbar --- */
 .flo {
   position: fixed;
   right: 8px;
   bottom: 72px;
-  z-index: 62;
+  z-index: 63;
   transition: bottom .35s var(--ease), right .35s var(--ease), opacity .25s var(--ease);
 }
 
 .flo[data-open="true"] {
-  bottom: 24px;
-  right: calc(24px + var(--panel-w) + 12px);
+  bottom: calc(90px + var(--panel-h) - 18px);
+  right: 34px;
 }
 
-/* Speech bubble above Flo on wide desktop while open */
+/* Speech bubble to the left of Flo perched on top of the open chat panel */
 .bubble {
   position: fixed;
-  right: calc(24px + var(--panel-w) + 12px);
-  bottom: 168px;
-  z-index: 62;
-  max-width: 230px;
+  right: 174px;
+  bottom: calc(90px + var(--panel-h) + 18px);
+  z-index: 63;
+  max-width: 220px;
   margin: 0;
-  padding: 11px 14px;
+  padding: 10px 14px;
   border: 1px solid var(--line);
   border-radius: 16px 16px 4px 16px;
   background: var(--surface-high);
   color: var(--text);
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 1.45;
   box-shadow: 0 14px 34px rgba(0, 0, 0, .5);
   animation: bubbleIn .24s var(--ease) both;
   pointer-events: none;
@@ -352,26 +352,25 @@
   to   { opacity: 1; transform: none; }
 }
 
-/* On <1024px, when chat is open Flo lives inside the chat header as an
-   interactive Dalmatian portrait — guaranteeing zero overlap with the top nav. */
-@media (max-width: 1023px) {
-  .flo[data-open="true"],
-  .bubble {
-    display: none;
-  }
-}
-
 @media (max-width: 900px) {
   .flo {
     right: 12px;
     bottom: 74px;
-    width: 72px !important;
-    height: 100px !important;
+    width: 96px !important;
+    height: 122px !important;
+  }
+  .flo[data-open="true"] {
+    bottom: calc(90px + var(--panel-h) - 16px);
+    right: 26px;
+  }
+  .bubble {
+    right: 132px;
+    max-width: min(210px, calc(100vw - 150px));
   }
   .teaser {
-    right: 92px;
+    right: 108px;
     bottom: 22px;
-    max-width: min(215px, calc(100vw - 110px));
+    max-width: min(215px, calc(100vw - 126px));
     padding: 10px 13px;
     font-size: 13px;
   }
@@ -380,14 +379,21 @@
 @media (max-width: 560px) {
   .root {
     --panel-w: calc(100vw - 24px);
-    --panel-h: clamp(300px, calc(100dvh - 168px), 500px);
+    --panel-h: clamp(270px, calc(100dvh - 230px), 430px);
   }
   .launcher { right: 12px; bottom: 12px; width: 54px; height: 54px; }
-  .panel { right: 12px; bottom: 76px; max-height: calc(100dvh - 160px); }
-  .flo { right: 6px; bottom: 62px; width: 62px !important; height: 86px !important; }
+  .panel { right: 12px; bottom: 76px; max-height: calc(100dvh - 220px); }
+  .flo { right: 6px; bottom: 62px; width: 82px !important; height: 104px !important; }
+  .flo[data-open="true"] {
+    bottom: calc(76px + var(--panel-h) - 14px);
+    right: 18px;
+  }
+  .bubble {
+    display: none;
+  }
   .teaser {
-    right: 76px;
+    right: 88px;
     bottom: 14px;
-    max-width: calc(100vw - 92px);
+    max-width: calc(100vw - 104px);
   }
 }

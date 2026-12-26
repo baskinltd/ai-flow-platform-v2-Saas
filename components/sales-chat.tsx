@@ -95,9 +95,8 @@ export function SalesChat() {
   const [draft, setDraft] = useState("");
   const [typing, setTyping] = useState("");
   const [loading, setLoading] = useState(false);
+  const [voice, setVoice] = useState(true);
   const [teaser, setTeaser] = useState<string | null>(null);
-  // Voice TTS output is disabled until a dedicated studio neural voice is selected.
-  const voice = false;
   const [quip, setQuip] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [talking, setTalking] = useState(false);
@@ -154,7 +153,7 @@ export function SalesChat() {
     const saved = load();
     setName(saved.name);
     setMessages(saved.messages.length ? saved.messages : [{ role: "agent", text: defaultOpener() }]);
-    hush();
+    setVoice(localStorage.getItem(`${STORE}_voice`) !== "off");
     setReady(true);
   }, []);
 
@@ -179,10 +178,14 @@ export function SalesChat() {
     return () => window.clearTimeout(timer);
   }, [ready, open, name]);
 
-  const speak = useCallback((_text: string) => {
-    // Voice TTS output is paused while selecting a studio voice.
-    setTalking(false);
-  }, []);
+  const speak = useCallback(
+    (text: string) => {
+      if (!voice) return;
+      setTalking(false);
+      say(text, { onStart: () => setTalking(true), onEnd: () => setTalking(false) });
+    },
+    [voice],
+  );
 
   /** Reveals the reply the way a person types it, then commits it to the log. */
   const reveal = useCallback(
@@ -360,11 +363,21 @@ export function SalesChat() {
   }, [recording, loading, transcribing, releaseMic, sendText, stopRecording]);
 
   function petFlo() {
+    if (voice) playFloCue("pet");
     const next = PET_QUIPS[petIndex.current % PET_QUIPS.length];
     petIndex.current += 1;
     setQuip(next);
     if (quipTimer.current) window.clearTimeout(quipTimer.current);
     quipTimer.current = window.setTimeout(() => setQuip(null), 3200);
+  }
+
+  function toggleVoice() {
+    setVoice((current) => {
+      const next = !current;
+      localStorage.setItem(`${STORE}_voice`, next ? "on" : "off");
+      if (!next) { hush(); setTalking(false); }
+      return next;
+    });
   }
 
   function launch() {
@@ -387,18 +400,13 @@ export function SalesChat() {
       {open && (
         <section className={s.panel} aria-label="AI FLOW assistant">
           <header className={s.head}>
-            <Mascot
-              variant="avatar"
-              size={46}
-              mood={mood}
-              open={open}
-              onClick={petFlo}
-              label="Pet Flo"
-            />
             <div className={s.who}>
               <b>Flo</b>
               <small data-recording={recording ? "true" : undefined}>{statusLine}</small>
             </div>
+            <button type="button" onClick={toggleVoice} aria-label={voice ? "Turn the voice off" : "Turn the voice on"}>
+              {voice ? <SpeakerHigh weight="fill" /> : <SpeakerSlash weight="fill" />}
+            </button>
             <button type="button" onClick={launch} aria-label="Close chat"><X weight="bold" /></button>
           </header>
 

@@ -17,6 +17,17 @@
   filter: drop-shadow(0 14px 24px rgba(0, 0, 0, .48));
 }
 
+.full img {
+  animation: floWink 6.5s ease-in-out infinite;
+}
+
+@keyframes floWink {
+  0%, 84%, 100% { transform: scaleY(1) rotate(0deg); filter: brightness(1); }
+  88% { transform: scaleY(0.95) rotate(-3deg) translateY(2px); filter: brightness(1.07); }
+  92% { transform: scaleY(1.02) rotate(2deg) translateY(-2px); filter: brightness(1.04); }
+  96% { transform: scaleY(1) rotate(0deg); filter: brightness(1); }
+}
+
 /* Framed interactive Dalmatian portrait docked inside the chat header on mobile/tablet */
 .avatar {
   border-radius: 14px;

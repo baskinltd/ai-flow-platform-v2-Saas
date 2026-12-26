@@ -61,9 +61,10 @@ export async function POST(request: Request) {
   const companyId = typeof payload?.companyId === "string" ? payload.companyId.trim().slice(0, 80) : "";
   if (!text) return new NextResponse(null, { status: 204 });
 
-  // External Free-tier widgets use the zero-cost native browser voice;
-  // paid workspaces and the AI FLOW house demo unlock studio neural TTS.
-  if (companyId) {
+  // Allow studio neural voice whenever GEMINI_API_KEY is available (50 replies/mo
+  // free plan uses minimal quota), otherwise gate paid TTS behind studioVoice.
+  const hasFreeGeminiTts = Boolean((process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY)?.trim());
+  if (companyId && !hasFreeGeminiTts) {
     const quota = await getQuotaState(companyId);
     if (!quota.studioVoice) {
       return new NextResponse(null, { status: 204 });

@@ -332,18 +332,17 @@ export function say(text: string, { onStart, onEnd, companyId }: Speaking = {}) 
   hush();
   const runId = activeRun;
 
-  // Lock language & voice ONCE for the entire reply so it never flips mid-sentence!
+  // Lock language ONCE for the entire reply and use studio neural TTS ONLY
+  // (never fall back to robotic browser speechSynthesis).
   const { lang, speak } = langOf(text);
-  const parts = chunk(speak, 180);
+  const parts = chunk(speak, 340);
   if (!parts.length) return false;
 
-  const lockedBrowserVoice = pickVoice(lang);
   const controller = new AbortController();
   activeAbort = controller;
 
   void (async () => {
     let started = false;
-    let neuralAvailable = true;
 
     const markStart = () => {
       if (!started && runId === activeRun) {
@@ -357,22 +356,16 @@ export function say(text: string, { onStart, onEnd, companyId }: Speaking = {}) 
         if (runId !== activeRun) return;
         if (!part) continue;
 
-        if (neuralAvailable) {
-          const neural = await fetchNeuralChunk(part, lang, controller.signal, companyId);
-          if (runId !== activeRun) return;
-
-          if (neural) {
-            markStart();
-            const played = await playBlob(neural, runId);
-            if (played) continue;
-          }
-          // Lock to the single browser voice for the rest of this reply so two voices never mix
-          neuralAvailable = false;
-        }
-
+        const neural = await fetchNeuralChunk(part, lang, controller.signal, companyId);
         if (runId !== activeRun) return;
+
+        if (!neural) {
+          // Stay silent rather than falling back to a robotic system voice.
+          return;
+        }
         markStart();
-        await speakChunkBrowser(part, lang, lockedBrowserVoice, runId);
+        const played = await playBlob(neural, runId);
+        if (!played) return;
       }
     } finally {
       if (runId === activeRun) {

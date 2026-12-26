@@ -55,8 +55,7 @@ export function EmbedChat({
   const [draft, setDraft] = useState("");
   const [typing, setTyping] = useState("");
   const [loading, setLoading] = useState(false);
-  // Voice TTS output is disabled until a dedicated studio neural voice is selected.
-  const voice = false;
+  const [voice, setVoice] = useState(true);
   const [talking, setTalking] = useState(false);
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
@@ -104,7 +103,7 @@ export function EmbedChat({
     try {
       const saved = JSON.parse(localStorage.getItem(store) || "[]") as Message[];
       setMessages(saved.length ? saved.slice(-30) : [{ role: "agent", text: welcome }]);
-      hush();
+      setVoice(localStorage.getItem(`${store}_voice`) !== "off");
     } catch {
       setMessages([{ role: "agent", text: welcome }]);
     }
@@ -138,6 +137,10 @@ export function EmbedChat({
 
   const reveal = useCallback(
     (text: string, paymentLink?: PaymentLink) => {
+      if (voice) {
+        setTalking(false);
+        say(text, { companyId, onStart: () => setTalking(true), onEnd: () => setTalking(false) });
+      }
       let index = 0;
       const step = () => {
         index += 1;
@@ -278,11 +281,21 @@ export function EmbedChat({
   }, [recording, loading, transcribing, releaseMic, sendText, stopRecording]);
 
   function petFlo() {
+    if (voice) playFloCue("pet");
     const next = PET_QUIPS[petIndex.current % PET_QUIPS.length];
     petIndex.current += 1;
     setQuip(next);
     if (quipTimer.current) window.clearTimeout(quipTimer.current);
     quipTimer.current = window.setTimeout(() => setQuip(null), 3000);
+  }
+
+  function toggleVoice() {
+    setVoice((current) => {
+      const next = !current;
+      localStorage.setItem(`${store}_voice`, next ? "on" : "off");
+      if (!next) { hush(); setTalking(false); }
+      return next;
+    });
   }
 
   return (
@@ -293,6 +306,9 @@ export function EmbedChat({
           <b>{assistantName}</b>
           <small data-recording={recording ? "true" : undefined}>{statusLine}</small>
         </div>
+        <button type="button" onClick={toggleVoice} aria-label={voice ? "Turn the voice off" : "Turn the voice on"}>
+          {voice ? <SpeakerHigh weight="fill" /> : <SpeakerSlash weight="fill" />}
+        </button>
       </header>
 
       <div className={s.log} ref={scroller} aria-live="polite">
