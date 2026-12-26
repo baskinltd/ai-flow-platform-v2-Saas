@@ -141,7 +141,12 @@ const GUIDES: Guide[] = [
   },
 ];
 
-export function InstallClient({ companyId, origin }: { companyId: string; origin: string }) {
+export function InstallClient({ companyId: initialCompanyId, origin }: { companyId: string; origin: string }) {
+  const [companyId, setCompanyId] = useState(initialCompanyId);
+  const [editingId, setEditingId] = useState(false);
+  const [customName, setCustomName] = useState(initialCompanyId === "preview" ? "" : initialCompanyId);
+  const [savingId, setSavingId] = useState(false);
+  const [idNotice, setIdNotice] = useState("");
   const [guide, setGuide] = useState(GUIDES[1]); // WordPress first for 1-click plugin install
   const [position, setPosition] = useState<"right" | "left">("right");
   const [copied, setCopied] = useState(false);
@@ -180,6 +185,33 @@ export function InstallClient({ companyId, origin }: { companyId: string; origin
     await navigator.clipboard.writeText(companyId);
     setCopiedId(true);
     window.setTimeout(() => setCopiedId(false), 2000);
+  }
+
+  async function saveCustomId(event: React.FormEvent) {
+    event.preventDefault();
+    if (!customName.trim() || savingId) return;
+    setSavingId(true);
+    setIdNotice("");
+    try {
+      const response = await fetch("/api/workspace/rename", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: customName.trim() }),
+      });
+      const data = (await response.json().catch(() => ({}))) as { companyId?: string; error?: string };
+      if (!response.ok || !data.companyId) {
+        setIdNotice(data.error || "Could not update Company ID.");
+      } else {
+        setCompanyId(data.companyId);
+        setCustomName(data.companyId);
+        setEditingId(false);
+        setIdNotice(`Saved! Your Company ID is now "${data.companyId}".`);
+      }
+    } catch {
+      setIdNotice("Network error while saving Company ID.");
+    } finally {
+      setSavingId(false);
+    }
   }
 
   async function sendInstructions(event: React.FormEvent) {
@@ -235,10 +267,50 @@ export function InstallClient({ companyId, origin }: { companyId: string; origin
               Bottom left
             </button>
           </div>
+          {!isPreview && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => {
+                setEditingId((v) => !v);
+                setIdNotice("");
+              }}
+            >
+              {editingId ? "Cancel" : "Customize ID"}
+            </button>
+          )}
           <button type="button" className="btn btn-ghost btn-sm" onClick={copyCompanyId}>
             {copiedId ? <><CheckCircle weight="fill" /> Copied ID</> : <><Copy weight="fill" /> Copy ID</>}
           </button>
         </div>
+
+        {!isPreview && editingId && (
+          <form
+            onSubmit={saveCustomId}
+            style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center", marginBottom: "12px" }}
+          >
+            <input
+              type="text"
+              value={customName}
+              onChange={(e) => setCustomName(e.target.value)}
+              placeholder="e.g. AI FLOW or Bella Salon"
+              aria-label="Custom Company ID or business name"
+              style={{
+                flex: "1 1 220px",
+                padding: "9px 12px",
+                borderRadius: "10px",
+                border: "1px solid rgba(255,255,255,0.18)",
+                background: "rgba(255,255,255,0.05)",
+                color: "inherit",
+              }}
+              required
+            />
+            <button type="submit" className="btn btn-sm" disabled={savingId}>
+              {savingId ? "Saving…" : "Save Company ID"}
+            </button>
+          </form>
+        )}
+        {idNotice && <p className={s.muted} style={{ marginTop: 0, marginBottom: "10px" }}>{idNotice}</p>}
 
         <pre className={s.code}><code>{snippet}</code></pre>
 
