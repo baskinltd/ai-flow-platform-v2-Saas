@@ -10,14 +10,28 @@ export function LoginForm({
   returnTo,
   googleReady = false,
   sessionExpired = false,
+  authError,
 }: {
   returnTo: string;
   googleReady?: boolean;
   sessionExpired?: boolean;
+  authError?: string;
 }) {
   const [mode, setMode] = useState<Mode>("signin");
   const [state, setState] = useState<"idle" | "loading" | "error">("idle");
-  const [message, setMessage] = useState("");
+  const initialError =
+    authError === "google-denied"
+      ? "Google sign-in was cancelled. Try again when ready."
+      : authError === "google-state"
+        ? "Sign-in session expired during Google redirect. Please click Continue with Google again."
+        : authError === "google-exchange"
+          ? "Google sign-in token exchange failed. Check Google OAuth client secret and redirect URI."
+          : authError === "google-session"
+            ? "Server session configuration error (SESSION_SECRET)."
+            : authError?.startsWith("google-")
+              ? `Google sign-in could not complete (${authError}). Please try again.`
+              : "";
+  const [message, setMessage] = useState(initialError);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

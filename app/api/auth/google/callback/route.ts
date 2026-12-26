@@ -30,18 +30,23 @@ export async function GET(request: Request) {
 
   const returnTo = state.split("|")[1] || "/dashboard";
 
+  let stage = "exchange";
   try {
     const tokens = await exchangeCode(code);
+    stage = "profile";
     const profile = await profileFrom(tokens.access_token);
 
     // Only the first consent returns a refresh token. Without one the calendar
     // cannot be written to later, so the user has to be sent back through.
     if (tokens.refresh_token) {
+      stage = "grant";
       await saveGrant(profile.email, tokens.refresh_token);
     }
 
     // first sign in creates this customer's own workspace
+    stage = "workspace";
     const workspace = await workspaceFor(profile.email);
+    stage = "session";
     await setSession({ email: profile.email, role: "owner", companyId: workspace.companyId });
 
     safeRecord({
@@ -53,7 +58,8 @@ export async function GET(request: Request) {
     });
 
     return NextResponse.redirect(publicUrl(returnTo, request));
-  } catch {
-    return back(request, "/login", "google-failed");
+  } catch (err) {
+    console.error("[auth/google/callback] failed at stage:", stage, err instanceof Error ? err.message : String(err));
+    return back(request, "/login", `google-${stage}`);
   }
 }

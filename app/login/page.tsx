@@ -20,6 +20,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           returnTo={returnTo}
           googleReady={googleReady}
           sessionExpired={params.reason === "session"}
+          authError={params.reason && params.reason !== "session" ? params.reason : undefined}
         />
         <p className={styles.security}>
           Your password is sent only to the server. The browser receives a secure session cookie, not an access token.
