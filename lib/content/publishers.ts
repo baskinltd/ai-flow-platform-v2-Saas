@@ -5,8 +5,11 @@ import { connectionFor } from "./connections";
 const GRAPH = "https://graph.facebook.com/v21.0";
 
 export class NotConfigured extends Error {
-  constructor(public readonly missing: string[]) {
-    super(`Missing credentials: ${missing.join(", ")}`);
+  constructor(
+    public readonly missing: string[],
+    message?: string,
+  ) {
+    super(message || `Connect this channel in Connections (/social-accounts) first.`);
     this.name = "NotConfigured";
   }
 }
@@ -66,7 +69,7 @@ async function waitForContainer(containerId: string, token: string) {
 /** A Page post. Text alone is allowed, a photo goes to the photos edge. */
 async function publishFacebook(post: Post) {
   const link = await connectionFor(post.companyId, "facebook");
-  if (!link) throw new NotConfigured(["FACEBOOK_PAGE_ID", "FACEBOOK_PAGE_ACCESS_TOKEN"]);
+  if (!link) throw new NotConfigured(["FACEBOOK_PAGE_ID", "FACEBOOK_PAGE_ACCESS_TOKEN"], "Connect your Facebook Page in Connections (/social-accounts) first.");
   const pageId = link.accountId;
   const token = link.accessToken;
   const result = isVideo(post.mediaUrl)
@@ -92,7 +95,7 @@ async function publishFacebook(post: Post) {
 /** Instagram publishes in two steps: build a container, then release it. */
 async function publishInstagram(post: Post) {
   const link = await connectionFor(post.companyId, "instagram");
-  if (!link) throw new NotConfigured(["INSTAGRAM_USER_ID", "FACEBOOK_PAGE_ACCESS_TOKEN"]);
+  if (!link) throw new NotConfigured(["INSTAGRAM_USER_ID", "FACEBOOK_PAGE_ACCESS_TOKEN"], "Connect your Instagram Business account in Connections (/social-accounts) first.");
   const userId = link.accountId;
   const token = link.accessToken;
   if (!post.mediaUrl) throw new Error("Instagram will not accept a post without an image or video.");
@@ -130,7 +133,7 @@ async function publishInstagram(post: Post) {
 /** Direct post. The app must pass TikTok audit before it can post publicly. */
 async function publishTikTok(post: Post) {
   const link = await connectionFor(post.companyId, "tiktok");
-  if (!link) throw new NotConfigured(["TIKTOK_ACCESS_TOKEN"]);
+  if (!link) throw new NotConfigured(["TIKTOK_ACCESS_TOKEN"], "Connect your TikTok account in Connections (/social-accounts) first.");
   const token = link.accessToken;
   if (!post.mediaUrl) throw new Error("TikTok will not accept a post without a video.");
 

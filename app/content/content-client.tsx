@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { PaperPlaneTilt, Clock, CheckCircle, WarningCircle, Sparkle, FilmSlate, Trash, ThumbsUp } from "@phosphor-icons/react";
 import { CHANNELS, CHANNEL_LABEL, REQUIRES_MEDIA, type Channel, type Post } from "@/lib/content/types";
 import s from "./content.module.css";
@@ -138,8 +139,11 @@ export function ContentClient({ canPost }: { canPost: boolean }) {
           <div>
             <b>Not connected yet: {notReady.map((key) => CHANNEL_LABEL[key]).join(", ")}</b>
             <p>
-              Posts still queue and schedule. They go out as soon as the missing credentials are set:{" "}
-              <code>{Array.from(new Set(notReady.flatMap((key) => readiness![key].missing))).join(", ")}</code>
+              Posts still queue and schedule.{" "}
+              <Link href="/social-accounts" style={{ textDecoration: "underline", fontWeight: 600 }}>
+                Connect your social accounts in Connections →
+              </Link>{" "}
+              so they go out automatically.
             </p>
           </div>
         </div>
