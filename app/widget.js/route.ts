@@ -8,10 +8,22 @@ import { NextResponse } from "next/server";
 const SOURCE = String.raw`
 (function () {
   if (window.__aiFlowWidgetLoaded) return;
-  var tag = document.currentScript || document.querySelector('script[data-company-id][src*="widget.js"]');
+  var tag =
+    document.currentScript ||
+    document.querySelector('script[data-company-id][src*="widget.js"]') ||
+    document.querySelector('script[src*="widget.js"]');
   if (!tag) return;
   var company = (tag.getAttribute("data-company-id") || "").trim();
-  if (!company) return console.warn("[AI FLOW] data-company-id is missing.");
+  if (!company) {
+    var slug = (location.hostname || "site")
+      .toLowerCase()
+      .replace(/^www\./, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 48) || "site";
+    company = "site-" + slug;
+  }
+  var siteName = (tag.getAttribute("data-site-name") || "").trim().slice(0, 60);
   window.__aiFlowWidgetLoaded = true;
 
   var origin = new URL(tag.src, location.href).origin;
@@ -87,7 +99,11 @@ const SOURCE = String.raw`
       if (!frame) {
         frame = document.createElement("iframe");
         frame.id = "aiflow-flo-frame";
-        frame.src = origin + "/embed?company=" + encodeURIComponent(company);
+        frame.src =
+          origin +
+          "/embed?company=" +
+          encodeURIComponent(company) +
+          (siteName ? "&site=" + encodeURIComponent(siteName) : "");
         frame.title = "AI FLOW Chat";
         frame.allow = "microphone; autoplay";
         document.body.appendChild(frame);

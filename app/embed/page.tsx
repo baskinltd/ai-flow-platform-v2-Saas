@@ -14,22 +14,26 @@ export const metadata: Metadata = {
 export default async function EmbedPage({
   searchParams,
 }: {
-  searchParams: Promise<{ company?: string }>;
+  searchParams: Promise<{ company?: string; site?: string }>;
 }) {
-  const { company } = await searchParams;
+  const { company, site } = await searchParams;
   const companyId = company?.slice(0, 80) || "preview";
+  const siteName = (site || "").replace(/[<>]/g, "").trim().slice(0, 60);
   const [settings, quota, hdrs] = await Promise.all([
     getSettings(companyId),
     getQuotaState(companyId),
     headers(),
   ]);
   const origin = publicOriginFromHeaders(hdrs);
+  const defaultWelcome = siteName
+    ? `Hi! I'm Flo, the AI assistant for ${siteName}. Type or tap the mic in any language — how can I help today?`
+    : "Hi! I'm Flo. Type or tap the mic in any language — how can I help today?";
 
   return (
     <EmbedChat
       companyId={companyId}
       assistantName={settings.assistantName || "Flo"}
-      welcome={settings.welcome || "Hi! I'm Flo. Type or tap the mic in any language — how can I help today?"}
+      welcome={settings.welcome || defaultWelcome}
       showBranding={quota.showBranding}
       initialLimitReached={quota.limitReached}
       poweredByUrl={`${origin}/?utm_source=widget&utm_medium=powered_by&utm_campaign=${encodeURIComponent(companyId)}`}

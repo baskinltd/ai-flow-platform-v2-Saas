@@ -1,8 +1,12 @@
 {% comment %}
   AI FLOW Theme App Embed
   Injects the deferred AI FLOW chat & booking widget script into the storefront body.
+  Zero-config: if no Company ID is entered, automatically derives one from the store domain.
 {% endcomment %}
 {% assign ai_flow_company_id = block.settings.company_id | strip %}
+{% if ai_flow_company_id == blank %}
+  {% assign ai_flow_company_id = shop.permanent_domain | remove: '.myshopify.com' | handleize | prepend: 'shop-' %}
+{% endif %}
 {% assign ai_flow_platform_url = block.settings.platform_url | strip %}
 {% if ai_flow_platform_url == blank %}
   {% assign ai_flow_platform_url = 'https://www.aiflow.today' %}
@@ -13,13 +17,12 @@
   {% assign ai_flow_platform_url = ai_flow_platform_url | slice: 0, ai_flow_len %}
 {% endif %}
 
-{% if ai_flow_company_id != blank %}
-  <script
-    src="{{ ai_flow_platform_url | escape }}/widget.js"
-    data-company-id="{{ ai_flow_company_id | escape }}"
-    defer
-  ></script>
-{% endif %}
+<script
+  src="{{ ai_flow_platform_url | escape }}/widget.js"
+  data-company-id="{{ ai_flow_company_id | escape }}"
+  data-site-name="{{ shop.name | escape }}"
+  defer
+></script>
 
 {% schema %}
 {
@@ -29,8 +32,8 @@
     {
       "type": "text",
       "id": "company_id",
-      "label": "AI FLOW Company ID",
-      "info": "Find your Company ID in your AI FLOW workspace under Install or Settings."
+      "label": "AI FLOW Company ID (Optional)",
+      "info": "Leave blank to activate automatically for your store! Paste your workspace ID from aiflow.today only if you want to link leads and billing to an existing account."
     },
     {
       "type": "text",

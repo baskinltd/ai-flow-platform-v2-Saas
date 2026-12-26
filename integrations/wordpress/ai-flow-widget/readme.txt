@@ -4,7 +4,7 @@ Tags: ai chat, live chat, lead capture, appointment booking, customer support
 Requires at least: 6.3
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -33,12 +33,9 @@ This plugin connects your WordPress site to the AI FLOW platform (default: `http
 
 == Installation ==
 
-1. Download `ai-flow-wordpress-plugin.zip` from your AI FLOW dashboard (`/install`).
-2. In your WordPress admin, go to **Plugins → Add New → Upload Plugin**.
-3. Choose the downloaded ZIP file, click **Install Now**, and then click **Activate Plugin**.
-4. Open **Settings → AI FLOW**.
-5. Paste your **Company ID** from your AI FLOW workspace (found on the Install or Settings page).
-6. Click **Save Changes** and open your site — the AI FLOW chat button will appear in the bottom-right corner.
+1. Install **AI FLOW Chat & Booking Widget** from **Plugins → Add New** (or upload `ai-flow-wordpress-plugin.zip`).
+2. Click **Activate Plugin** — a unique Company ID is generated automatically and **Flo goes live on your site immediately with zero setup**.
+3. *(Optional)* Open **Settings → AI FLOW** and click **Connect AI FLOW Account (1 click)** to sync leads, bookings, and Stripe payment links to your dashboard.
 
 == Frequently Asked Questions ==
 
@@ -59,6 +56,10 @@ Yes. Under **Settings → AI FLOW**, update the **Platform URL** field to your c
 No. Only a tiny deferred script is loaded in the footer, and the chat iframe is created on demand only when a visitor clicks the chat button.
 
 == Changelog ==
+
+= 1.1.0 =
+* Zero-config activation: automatically generates a unique Company ID upon activation so Flo goes live immediately without manual copy-pasting.
+* Added 1-click "Connect AI FLOW Account" button under Settings → AI FLOW to link your workspace automatically.
 
 = 1.0.0 =
 * Initial release with Settings → AI FLOW admin configuration, secure sanitization/escaping, and deferred frontend widget loading.
