@@ -46,7 +46,7 @@ export const HOUSE_ABOUT = [
   "That is the point of it. Our own team answers on weekdays, but nothing waits for us.",
   "",
   "Setup time: technical setup takes minutes, and most sites are answering customers the same day.",
-  "Languages: any. It replies in whatever language the customer wrote in.",
+  "Languages: EVERY language in the world — Flo understands text and voice, replies, and speaks aloud in any language the customer uses (English, Russian, Ukrainian, Spanish, French, German, Italian, Portuguese, Polish, Turkish, Dutch, Arabic, Hebrew, Hindi, Chinese, Japanese, Korean, Thai, Vietnamese, Indonesian, Georgian, Armenian, Hungarian, Romanian, Czech, Swedish, and 100+ more).",
   "Free to try. No card needed. To stop, remove the plugin or delete the one line from your site and cancel.",
   "",
   "Answers to what buyers actually ask:",

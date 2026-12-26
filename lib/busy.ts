@@ -1,4 +1,4 @@
-import { answerLanguage } from "@/lib/language";
+import { detectLanguageName } from "@/lib/language";
 
 /**
  * What the customer hears when every model is rate limited.
@@ -29,5 +29,6 @@ const BUSY: Record<string, string> = {
 };
 
 export function busyReply(customerMessage: string) {
-  return BUSY[answerLanguage(customerMessage)] ?? BUSY.English;
+  const detected = detectLanguageName(customerMessage);
+  return (detected && BUSY[detected]) || BUSY.English;
 }

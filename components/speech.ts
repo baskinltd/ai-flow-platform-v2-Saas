@@ -2,32 +2,72 @@
 
 import { isTranslitRussian, toCyrillic } from "./translit";
 
-/** Scripts that identify a language on sight. */
+/**
+ * Script-level detection covering major world writing systems, ordered with
+ * specific regional distinctions before shared script blocks.
+ */
 const SCRIPTS: [RegExp, string][] = [
-  [/[Ѐ-ӿ]/, "ru-RU"],
-  [/[\u0370-\u03ff]/, "el-GR"],
-  [/[\u0590-\u05ff]/, "he-IL"],
+  // Distinct Cyrillic languages before generic Russian
+  [/[іїєґІЇЄҐ]/, "uk-UA"],
+  [/[әғқңөұүһӘҒҚҢӨҰҮҺ]/, "kk-KZ"],
+  [/[ўЎ]/, "be-BY"],
+  [/[ђјљњћџЂЈЉЊЋЏ]/, "sr-RS"],
+  [/[\u0400-\u04ff]/, "ru-RU"],
+
+  // Persian & Urdu letters before generic Arabic
+  [/[پچژگک]/, "fa-IR"],
+  [/[ٹڈڑںے]/, "ur-PK"],
   [/[\u0600-\u06ff]/, "ar-SA"],
-  [/[\u0900-\u097f]/, "hi-IN"],
-  [/[\u0e00-\u0e7f]/, "th-TH"],
-  [/[\uac00-\ud7af]/, "ko-KR"],
-  [/[\u3040-\u30ff]/, "ja-JP"],
-  [/[\u4e00-\u9fff]/, "zh-CN"],
+
+  // Other distinct scripts around the world
+  [/[\u0530-\u058f]/, "hy-AM"], // Armenian
+  [/[\u10a0-\u10ff]/, "ka-GE"], // Georgian
+  [/[\u0370-\u03ff]/, "el-GR"], // Greek
+  [/[\u0590-\u05ff]/, "he-IL"], // Hebrew
+  [/[\u0900-\u097f]/, "hi-IN"], // Hindi / Devanagari
+  [/[\u0980-\u09ff]/, "bn-IN"], // Bengali
+  [/[\u0a00-\u0a7f]/, "pa-IN"], // Punjabi (Gurmukhi)
+  [/[\u0a80-\u0aff]/, "gu-IN"], // Gujarati
+  [/[\u0b80-\u0bff]/, "ta-IN"], // Tamil
+  [/[\u0c00-\u0c7f]/, "te-IN"], // Telugu
+  [/[\u0c80-\u0cff]/, "kn-IN"], // Kannada
+  [/[\u0d00-\u0d7f]/, "ml-IN"], // Malayalam
+  [/[\u0d80-\u0dff]/, "si-LK"], // Sinhala
+  [/[\u0e00-\u0e7f]/, "th-TH"], // Thai
+  [/[\u0e80-\u0eff]/, "lo-LA"], // Lao
+  [/[\u1000-\u109f]/, "my-MM"], // Myanmar
+  [/[\u1780-\u17ff]/, "km-KH"], // Khmer
+  [/[\u1200-\u137f]/, "am-ET"], // Amharic / Ethiopic
+  [/[\uac00-\ud7af]/, "ko-KR"], // Korean
+  [/[\u3040-\u30ff]/, "ja-JP"], // Japanese (Kana)
+  [/[\u4e00-\u9fff]/, "zh-CN"], // Chinese
 ];
 
-/** Latin languages, told apart by the words only they use. */
+/** Latin-script languages distinguished by diacritics and high-frequency words. */
 const LATIN: [RegExp, string][] = [
-  [/\b(el|la|los|las|que|para|con|una|pero|como|muy|está|más|gracias)\b/gi, "es-ES"],
-  [/\b(le|les|des|une|pour|avec|vous|nous|est|être|merci|c'est|dans)\b/gi, "fr-FR"],
-  [/\b(der|die|das|und|nicht|mit|für|ist|sie|auch|aber|danke|sehr)\b/gi, "de-DE"],
-  [/\b(il|lo|gli|che|per|con|una|sono|questo|grazie|molto|anche)\b/gi, "it-IT"],
-  [/\b(o|os|as|não|para|com|uma|muito|obrigad[oa]|você|está)\b/gi, "pt-PT"],
-  [/\b(nie|jest|się|dla|tego|bardzo|dziękuję|czy|jak)\b/gi, "pl-PL"],
-  [/\b(bir|için|çok|ve|bu|ne|nasıl|teşekkür)\b/gi, "tr-TR"],
+  [/[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/gi, "vi-VN"],
+  [/[ğışçöüĞİŞÇÖÜ]|\b(bir|için|çok|ve|bu|ne|nasıl|teşekkür|merhaba|evet)\b/gi, "tr-TR"],
+  [/[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]|\b(nie|jest|się|dla|tego|bardzo|dziękuję|cześć|tak)\b/gi, "pl-PL"],
+  [/[őűŐŰ]|\b(hogy|nem|egy|van|vagy|köszönöm|szia|igen|mert|szeretném)\b/gi, "hu-HU"],
+  [/[ăâîșțĂÂÎȘȚ]|\b(este|sunt|pentru|mulțumesc|bună|salut|care|poate)\b/gi, "ro-RO"],
+  [/[ěščřžůĚŠČŘŽŮ]|\b(jsem|jsou|pro|děkuji|ahoj|dobrý|můžu|jak)\b/gi, "cs-CZ"],
+  [/[ãõÃÕ]|\b(não|você|para|com|uma|muito|obrigad[oa]|olá|está|também)\b/gi, "pt-BR"],
+  [/[¿¡ñÑ]|\b(el|la|los|las|que|para|con|una|pero|como|muy|está|más|gracias|hola)\b/gi, "es-ES"],
+  [/[œæçŒÆÇ]|\b(le|les|des|une|pour|avec|vous|nous|est|être|merci|bonjour|salut)\b/gi, "fr-FR"],
+  [/[ßäöüÄÖÜ]|\b(der|die|das|und|nicht|mit|für|ist|sie|auch|aber|danke|hallo|sehr)\b/gi, "de-DE"],
+  [/\b(il|lo|gli|che|per|con|una|sono|questo|grazie|ciao|molto|anche|vorrei)\b/gi, "it-IT"],
+  [/\b(het|een|van|niet|voor|met|zijn|ook|maar|dank|hallo|graag|kan|jij|wij)\b/gi, "nl-NL"],
+  [/[åÅ]|\b(och|att|det|som|för|inte|med|har|tack|hej|kan|vill)\b/gi, "sv-SE"],
+  [/\b(og|det|som|ikke|for|med|har|takk|hei|kan|vil|hvordan)\b/gi, "nb-NO"],
+  [/\b(ja|on|ei|että|kun|mutta|kiitos|hei|moi|voi|miten)\b/gi, "fi-FI"],
+  [/\b(yang|dan|untuk|dengan|tidak|ini|itu|bisa|terima|kasih|halo|saya)\b/gi, "id-ID"],
+  [/\b(ang|ng|sa|mga|ako|ikaw|hindi|oo|salamat|kamusta|pwede)\b/gi, "tl-PH"],
+  [/\b(habari|asante|ndiyo|hapana|karibu|tafadhali|sana|kwa|na)\b/gi, "sw-KE"],
 ];
 
 /**
- * The language of a piece of text, and cleaned text ready to be spoken aloud.
+ * Detects the BCP-47 language code of a piece of text across 45+ world
+ * languages/scripts and cleans markup so it sounds natural when spoken aloud.
  */
 export function langOf(text: string): { lang: string; speak: string } {
   const cleaned = text
@@ -105,10 +145,24 @@ export function warmVoices() {
 const NOVELTY =
   /albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|good news|jester|junior|organ|ralph|superstar|trinoids|whisper|wobble|zarvox|hysterical|pipe|grandma|grandpa|rocko|shelley|sandy|eddy|flo|reed|fred|kathy|princess|bruce|agnes|victoria/i;
 
-/** Expressive, warm conversational voices, ranked best first. */
+/** Expressive, warm conversational voices across major world languages. */
 const FAVOURED: Record<string, RegExp> = {
   en: /andrew|brian|daniel|evan|nathan|ava|samantha|allison|serena|aria|google|natural|neural/i,
   ru: /dmitry|yuri|pavel|milena|katya|svetlana|dariya|google|natural|neural/i,
+  uk: /ostap|polina|lesya|google|natural|neural/i,
+  es: /alvaro|elvira|monica|jorge|paulina|google|natural|neural/i,
+  fr: /henri|denise|thomas|amelie|audrey|google|natural|neural/i,
+  de: /conrad|katja|anna|markus|google|natural|neural/i,
+  it: /diego|elsa|alice|luca|google|natural|neural/i,
+  pt: /antonio|francisca|luciana|joana|google|natural|neural/i,
+  pl: /marek|zofia|zosia|google|natural|neural/i,
+  tr: /ahmet|emel|yelda|google|natural|neural/i,
+  ar: /hamed|zariyah|maged|tarik|google|natural|neural/i,
+  he: /avri|hila|carmit|google|natural|neural/i,
+  hi: /madhur|swara|lekha|google|natural|neural/i,
+  zh: /yunxi|xiaoxiao|tingting|sinji|google|natural|neural/i,
+  ja: /keita|nanami|kyoko|otoya|google|natural|neural/i,
+  ko: /injoon|sunhi|yuna|google|natural|neural/i,
 };
 
 function pickVoice(lang: string) {
@@ -140,7 +194,7 @@ function pickVoice(lang: string) {
 function chunk(text: string, maxLen = 185) {
   return text
     .replace(/\s+/g, " ")
-    .split(/(?<=[.!?…])\s+/)
+    .split(/(?<=[.!?…。！？])\s*/)
     .flatMap((piece) => (piece.length <= maxLen ? [piece] : piece.match(new RegExp(`.{1,${maxLen}}(\\s|$)`, "g")) ?? [piece]))
     .map((piece) => piece.trim())
     .filter(Boolean);
@@ -232,9 +286,9 @@ function playBlob(blob: Blob, runId: number): Promise<boolean> {
 }
 
 /**
- * Speaks `text` aloud using expressive neural TTS (/api/tts — Gemini Puck, OpenAI
- * gpt-4o-mini-tts, or Groq Orpheus [cheerful]), seamlessly falling back to a
- * lively, warm browser voice.
+ * Speaks `text` aloud in any world language using expressive neural TTS
+ * (/api/tts — Gemini Puck, OpenAI gpt-4o-mini-tts, or Groq Orpheus),
+ * seamlessly falling back to the exact native BCP-47 browser voice.
  */
 export function say(text: string, { onStart, onEnd }: Speaking = {}) {
   if (typeof window === "undefined") return false;

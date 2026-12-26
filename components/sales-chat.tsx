@@ -10,7 +10,30 @@ import s from "./sales-chat.module.css";
 type Message = { role: "agent" | "customer"; text: string };
 
 const STORE = "ai_flow_chat_v1";
-const OPENER = "Hey! I'm Flo, the AI FLOW assistant. Type or tap the mic to talk — ask about pricing, payment, WordPress & Shopify, or a 2am lead.";
+
+const OPENERS: Record<string, string> = {
+  ru: "Привет! Я Фло — твой далматинец из AI FLOW. Пиши или жми на микрофон на любом языке мира — расскажу про тарифы, оплату, WordPress и Shopify!",
+  uk: "Привіт! Я Фло — твій далматинець із AI FLOW. Пиши або натискай мікрофон будь-якою мовою світу!",
+  es: "¡Hola! Soy Flo, tu dálmata de AI FLOW. Escribe o toca el micrófono en cualquier idioma del mundo — pregúntame sobre precios, WordPress o Shopify.",
+  fr: "Salut ! Je suis Flo, ton dalmatien AI FLOW. Écris ou appuie sur le micro dans n'importe quelle langue du monde !",
+  de: "Hi! Ich bin Flo, dein AI FLOW Dalmatiner. Schreib mir oder tippe aufs Mikrofon — ich spreche jede Sprache der Welt!",
+  it: "Ciao! Sono Flo, il tuo dalmata di AI FLOW. Scrivi o tocca il microfono in qualsiasi lingua del mondo!",
+  pt: "Oi! Eu sou o Flo, seu dálmata da AI FLOW. Escreva ou toque no microfone em qualquer idioma do mundo!",
+  tr: "Merhaba! Ben Flo, AI FLOW dalmaçyalın. Dünyadaki herhangi bir dilde yazabilir veya mikrofona basıp konuşabilirsin!",
+  pl: "Cześć! Jestem Flo, Twój dalmatyńczyk AI FLOW. Pisz lub mów przez mikrofon w dowolnym języku świata!",
+  ar: "مرحباً! أنا فلو من AI FLOW. اكتب أو اضغط على الميكروفون وتحدث معي بأي لغة في العالم!",
+  he: "היי! אני פלו מ-AI FLOW. אפשר לכתוב או ללחוץ על המיקרופון ולדבר איתי בכל שפה בעולם!",
+  zh: "你好！我是 AI FLOW 的斑点狗 Flo。用世界上任何语言打字或按麦克风和我聊天吧！",
+  ja: "こんにちは！AI FLOWのダルメシアン、Floです。世界中のどの言語でもチャットや音声で話しかけてください！",
+  ko: "안녕하세요! AI FLOW의 달마시안 Flo예요. 전 세계 어떤 언어로든 채팅하거나 마이크로 말해보세요!",
+  en: "Hey! I'm Flo, your AI FLOW Dalmatian. Type or tap the mic in ANY language in the world — ask about pricing, payment, WordPress & Shopify, or a 2am lead!",
+};
+
+function defaultOpener() {
+  if (typeof navigator === "undefined") return OPENERS.en;
+  const root = (navigator.language || "en").slice(0, 2).toLowerCase();
+  return OPENERS[root] || OPENERS.en;
+}
 
 const QUICK_PROMPTS = [
   "What AI are you?",
@@ -128,7 +151,7 @@ export function SalesChat() {
   useEffect(() => {
     const saved = load();
     setName(saved.name);
-    setMessages(saved.messages.length ? saved.messages : [{ role: "agent", text: OPENER }]);
+    setMessages(saved.messages.length ? saved.messages : [{ role: "agent", text: defaultOpener() }]);
     setVoice(localStorage.getItem(`${STORE}_voice`) !== "off");
     warmVoices();
     setReady(true);
