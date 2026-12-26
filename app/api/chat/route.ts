@@ -70,7 +70,11 @@ function resolvePaymentLink(
     paymentLink = { label: defaultLabel, url: allowedUrls[0] };
   }
 
-  const cleaned = rawText.replace(PAY_MARK, "").trim();
+  const cleaned = rawText
+    .replace(PAY_MARK, "")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/billing)\)/g, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
   return { text: cleaned, paymentLink };
 }
 
@@ -232,7 +236,7 @@ export async function POST(request: Request) {
           ...(settings.stripePaymentUrl ? [`  Primary checkout (${defaultPayLabel}): ${settings.stripePaymentUrl}`] : []),
           ...(settings.paymentCatalog ? [`  Catalog:\n${settings.paymentCatalog}`] : []),
           ...(isHouse ? ["  AI FLOW subscription checkout: /billing"] : []),
-          "When the customer asks how to pay or wants to checkout right now, reply helpfully and finish the message with [[PAY:Button Label|EXACT_URL]] using ONLY one of the exact URLs listed above. Never invent or alter a payment URL.",
+          "When the customer asks how to pay or wants to checkout right now, reply helpfully in one short sentence and finish the message with [[PAY:Button Label|EXACT_URL]] using ONLY one of the exact URLs listed above. NEVER write raw markdown links like [text](url) or raw URLs in the text because the chat UI automatically renders a clickable payment button from [[PAY:...]]. Never invent or alter a payment URL.",
         ]
       : [];
 
@@ -260,15 +264,15 @@ export async function POST(request: Request) {
     "- Never ask for a password or card details.",
     "- Questions about who you are, what AI/model powers you, pricing, how to pay or subscribe, or supported platforms/integrations ARE core business questions — answer them clearly and helpfully using the business description above.",
     "- A question that has nothing to do with this business — the weather, football, politics, homework — is not a lead. Say briefly that it is not something you can help with, name one thing you can, and do not ask for their contact details.",
-    `- Write your entire reply strictly in ${answerLanguage(message)}. NEVER mix two languages in the same reply. If replying in Russian (or any non-English language), translate plan names and UI buttons naturally into that language and do not include raw slash paths like /login or /billing in the prose so the voice reads every sentence smoothly and clearly.`,
+    `- Write your entire reply strictly in ${answerLanguage(message, earlier)}. NEVER switch languages mid-conversation or mix two languages in the same reply. If the customer asks to switch language (e.g. "english"), switch immediately AND continue answering the current topic (do not reset the conversation to a generic greeting). If replying in a non-English language, translate plan names and UI terms naturally and do not include raw slash paths like /login or /billing.`,
     ...paymentPromptLines,
     ...(slots.length
       ? [
           "",
           "Appointments you can actually offer, and nothing else:",
-          ...slots.map((slot, index) => `  ${index + 1}. ${slot.label}  (${slot.startsAt})`),
+          ...slots.map((slot, index) => `  ${index + 1}. ${slot.label}`),
           "",
-          "Offer two or three of these when someone wants to book. Never invent a different time.",
+          "Offer two or three of these when someone wants to book. Never invent a different time and NEVER print raw ISO timestamps like 2026-12-28T09:00:00.000Z.",
           "Once the customer settles on one AND has given a name or a way to reach them, confirm it in",
           "your own words and finish the message with [[BOOK:n]] where n is that appointment's number",
           "from the list above. Just the number: [[BOOK:3]]. Never write the date inside the marker.",
