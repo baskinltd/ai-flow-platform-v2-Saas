@@ -70,10 +70,34 @@ function isShortOrNeutral(text: string): boolean {
   return words.length <= 2 && cleaned.length <= 18;
 }
 
+function explicitLanguageCommand(text: string): string | null {
+  for (const [pattern, lang] of EXPLICIT_LANGUAGE_REQUEST) {
+    if (pattern.test(text)) return lang;
+  }
+  return null;
+}
+
+const STRONG_ENGLISH_WORDS =
+  /\b(the|and|for|you|your|can|could|would|please|hello|hi|hey|book|appointment|price|pricing|pay|link|send|help|what|how|when|where|today|tomorrow|thanks|thank|want|need|with|from|this|that)\b/gi;
+
+function establishedLanguage(history: Array<{ role: string; text: string }>): string | null {
+  const customerTurns = history.filter((t) => t.role === "customer").reverse();
+  for (const turn of customerTurns) {
+    const lang = detectLanguageName(turn.text);
+    if (lang) return lang;
+  }
+  const agentTurns = history.filter((t) => t.role === "agent" && !t.text.startsWith("[")).reverse();
+  for (const turn of agentTurns) {
+    const lang = detectLanguageName(turn.text);
+    if (lang) return lang;
+  }
+  return null;
+}
+
 /**
- * Determines the exact language instruction for the LLM, anchoring short or
- * neutral replies (like "28 dec", "10:00", "ok") to the active language of the
- * conversation so the assistant never randomly jumps to another language.
+ * Determines the exact language instruction for the LLM, locking the active
+ * conversation language across short replies, dates, numbers, and Russian
+ * Latin translit so the assistant never randomly jumps to English or Spanish.
  */
 export function answerLanguage(
   text: string,
@@ -82,23 +106,27 @@ export function answerLanguage(
   const sample = text.trim();
   if (!sample) return "the exact same language the customer used";
 
-  const detectedNow = detectLanguageName(sample);
-  if (detectedNow) return detectedNow;
+  const explicit = explicitLanguageCommand(sample);
+  if (explicit) return explicit;
 
-  // For short/neutral turns ("28 dec", "09:00", "ok", email, phone), inherit the
-  // established language from recent customer turns first, then agent turns.
-  if (history.length > 0 && isShortOrNeutral(sample)) {
-    const customerTurns = history.filter((t) => t.role === "customer").reverse();
-    for (const turn of customerTurns) {
-      const lang = detectLanguageName(turn.text);
-      if (lang) return lang;
-    }
-    const agentTurns = history.filter((t) => t.role === "agent" && !t.text.startsWith("[")).reverse();
-    for (const turn of agentTurns) {
-      const lang = detectLanguageName(turn.text);
-      if (lang) return lang;
+  const detectedNow = detectLanguageName(sample);
+  const priorLang = history.length > 0 ? establishedLanguage(history) : null;
+
+  // If the conversation is already in Russian (or another non-English language),
+  // keep that language when the user writes in Latin translit or a short message
+  // with only 1-2 English-looking words (like "pay link", "booking 28 dec", "ok").
+  if (priorLang && priorLang !== "English") {
+    if (!detectedNow) return priorLang;
+    if (detectedNow === "English") {
+      const englishHits = sample.match(STRONG_ENGLISH_WORDS)?.length ?? 0;
+      if (englishHits < 3 || isShortOrNeutral(sample)) {
+        return priorLang;
+      }
     }
   }
+
+  if (detectedNow) return detectedNow;
+  if (priorLang) return priorLang;
 
   return "the exact same language as the customer's latest message (and if that message is just a date, time, number, or short confirmation, stay strictly in the same language as the previous turns in the conversation)";
 }

@@ -1,8 +1,7 @@
-import { promises as fs } from "node:fs";
-import path from "node:path";
 import { seal, open } from "@/lib/google/crypto";
 import { CHANNELS } from "./types";
 import { dataFile } from "@/lib/data-dir";
+import { readJson, writeJson, withFileLock } from "@/lib/json-store";
 
 /** WhatsApp is a messaging connection, not a publishing channel. */
 export const CONNECTION_CHANNELS = [...CHANNELS, "whatsapp"] as const;
@@ -21,29 +20,26 @@ export type Connection = {
 const FILE = dataFile("connections.json");
 const key = (companyId: string, channel: ConnectionChannel) => `${companyId}:${channel}`;
 
-async function readAll(): Promise<Record<string, Connection>> {
-  try {
-    return JSON.parse(await fs.readFile(FILE, "utf8"));
-  } catch {
-    return {};
-  }
-}
+const readAll = () => readJson<Record<string, Connection>>(FILE, {});
 
 export async function saveConnection(input: Omit<Connection, "connectedAt">) {
-  const all = await readAll();
-  all[key(input.companyId, input.channel)] = {
-    ...input,
-    accessToken: seal(input.accessToken),
-    connectedAt: new Date().toISOString(),
-  };
-  await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(all, null, 2), "utf8");
+  return withFileLock(FILE, async () => {
+    const all = await readAll();
+    all[key(input.companyId, input.channel)] = {
+      ...input,
+      accessToken: seal(input.accessToken),
+      connectedAt: new Date().toISOString(),
+    };
+    await writeJson(FILE, all);
+  });
 }
 
 export async function removeConnection(companyId: string, channel: ConnectionChannel) {
-  const all = await readAll();
-  delete all[key(companyId, channel)];
-  await fs.writeFile(FILE, JSON.stringify(all, null, 2), "utf8");
+  return withFileLock(FILE, async () => {
+    const all = await readAll();
+    delete all[key(companyId, channel)];
+    await writeJson(FILE, all);
+  });
 }
 
 /**

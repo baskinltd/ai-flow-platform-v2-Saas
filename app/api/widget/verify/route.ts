@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { promises as fs } from "node:fs";
 import { getSession } from "@/lib/session";
 import { dataFile } from "@/lib/data-dir";
+import { readJson } from "@/lib/json-store";
 
 const FILE = dataFile("widget-installs.json");
 
@@ -10,18 +10,11 @@ export async function GET() {
   const companyId = session?.companyId;
   if (!companyId) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
 
-  try {
-    const all = JSON.parse(await fs.readFile(FILE, "utf8")) as Record<
-      string,
-      { hosts: string[]; lastSeen: string }
-    >;
-    const entry = all[companyId];
-    return NextResponse.json({
-      installed: Boolean(entry?.hosts.length),
-      hosts: entry?.hosts ?? [],
-      lastSeen: entry?.lastSeen ?? null,
-    });
-  } catch {
-    return NextResponse.json({ installed: false, hosts: [], lastSeen: null });
-  }
+  const all = await readJson<Record<string, { hosts: string[]; lastSeen: string }>>(FILE, {});
+  const entry = all[companyId];
+  return NextResponse.json({
+    installed: Boolean(entry?.hosts?.length),
+    hosts: entry?.hosts ?? [],
+    lastSeen: entry?.lastSeen ?? null,
+  });
 }

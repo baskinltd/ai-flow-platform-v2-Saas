@@ -24,6 +24,7 @@ export async function register() {
   const { runAutopilot } = await import("@/lib/content/autopilot");
   const { seedHouseWorkspace } = await import("@/lib/workspace/seed");
   const { runSequence } = await import("@/lib/email/sequence");
+  const { runDailyBackup } = await import("@/lib/json-store");
 
   if (await seedHouseWorkspace().catch(() => false)) {
     console.log("[scheduler] described AI FLOW to its own agent");
@@ -36,6 +37,9 @@ export async function register() {
 
     const mailed = await runSequence().catch(() => null);
     if (mailed?.sent) console.log(`[scheduler] sent ${mailed.sent} follow ups`);
+
+    const snap = await runDailyBackup().catch(() => null);
+    if (snap?.backedUp) console.log(`[scheduler] saved daily Postgres backup ${snap.day} (${snap.keys} stores)`);
 
     try {
       const result = await runDue();

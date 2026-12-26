@@ -1,6 +1,5 @@
-import { promises as fs } from "node:fs";
-import path from "node:path";
 import { dataFile } from "@/lib/data-dir";
+import { readJson, writeJson, withFileLock } from "@/lib/json-store";
 
 export type Workspace = {
   companyId: string;
@@ -11,13 +10,7 @@ export type Workspace = {
 
 const FILE = dataFile("workspaces.json");
 
-async function readAll(): Promise<Record<string, Workspace>> {
-  try {
-    return JSON.parse(await fs.readFile(FILE, "utf8"));
-  } catch {
-    return {};
-  }
-}
+const readAll = () => readJson<Record<string, Workspace>>(FILE, {});
 
 /** Stable, readable, and safe to paste into a widget snippet. */
 function slugFor(email: string) {
@@ -45,8 +38,7 @@ export async function workspaceFor(email: string): Promise<Workspace> {
     createdAt: new Date().toISOString(),
   };
   all[workspace.companyId] = workspace;
-  await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(all, null, 2), "utf8");
+  await writeJson(FILE, all);
   return workspace;
 }
 
@@ -111,8 +103,9 @@ export function normalizeCompanySlug(input: string): string {
 
 async function migrateRecordStore(fileName: string, oldId: string, newId: string) {
   const file = dataFile(fileName);
-  try {
-    const raw = JSON.parse(await fs.readFile(file, "utf8")) as unknown;
+  await withFileLock(file, async () => {
+    const raw = await readJson<unknown>(file, null);
+    if (raw === null) return;
     if (Array.isArray(raw)) {
       let changed = false;
       const next = raw.map((item) => {
@@ -122,7 +115,7 @@ async function migrateRecordStore(fileName: string, oldId: string, newId: string
         }
         return item;
       });
-      if (changed) await fs.writeFile(file, JSON.stringify(next, null, 2), "utf8");
+      if (changed) await writeJson(file, next);
     } else if (raw && typeof raw === "object") {
       const map = raw as Record<string, unknown>;
       let changed = false;
@@ -147,11 +140,9 @@ async function migrateRecordStore(fileName: string, oldId: string, newId: string
           next[k] = v;
         }
       }
-      if (changed) await fs.writeFile(file, JSON.stringify(next, null, 2), "utf8");
+      if (changed) await writeJson(file, next);
     }
-  } catch {
-    // Store may not exist yet; nothing to migrate.
-  }
+  });
 }
 
 export async function renameWorkspace(
@@ -179,7 +170,7 @@ export async function renameWorkspace(
   if (current.companyId === newId) {
     const updated = { ...current, name: cleanDisplay || current.name };
     all[newId] = updated;
-    await fs.writeFile(FILE, JSON.stringify(all, null, 2), "utf8");
+    await writeJson(FILE, all);
     return { ok: true, workspace: updated, previousId: current.companyId };
   }
   if (all[newId] && all[newId].ownerEmail !== ownerEmail) {
@@ -194,8 +185,7 @@ export async function renameWorkspace(
   };
   delete all[oldId];
   all[newId] = updated;
-  await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(all, null, 2), "utf8");
+  await writeJson(FILE, all);
 
   // Keep every existing store linked seamlessly under the renamed Company ID.
   await Promise.all(

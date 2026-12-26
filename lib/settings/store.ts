@@ -1,9 +1,7 @@
-import { promises as fs } from "node:fs";
-import path from "node:path";
-
 export * from "./options";
 import { INDUSTRIES, TONES, GOALS, DEFAULT_HOURS, type Settings } from "./options";
 import { dataFile } from "@/lib/data-dir";
+import { readJson, writeJson, withFileLock } from "@/lib/json-store";
 
 const FILE = dataFile("settings.json");
 
@@ -36,13 +34,7 @@ export function defaults(companyId: string): Settings {
   };
 }
 
-async function readAll(): Promise<Record<string, Settings>> {
-  try {
-    return JSON.parse(await fs.readFile(FILE, "utf8"));
-  } catch {
-    return {};
-  }
-}
+const readAll = () => readJson<Record<string, Settings>>(FILE, {});
 
 /** Older records predate opening hours, so read through the defaults. */
 export async function getSettings(companyId: string) {
@@ -51,9 +43,10 @@ export async function getSettings(companyId: string) {
 }
 
 export async function saveSettings(settings: Settings) {
-  const all = await readAll();
-  all[settings.companyId] = { ...settings, updatedAt: new Date().toISOString() };
-  await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(all, null, 2), "utf8");
-  return all[settings.companyId];
+  return withFileLock(FILE, async () => {
+    const all = await readAll();
+    all[settings.companyId] = { ...settings, updatedAt: new Date().toISOString() };
+    await writeJson(FILE, all);
+    return all[settings.companyId];
+  });
 }

@@ -3,6 +3,7 @@ import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:cry
 import { promisify } from "node:util";
 import { withFileLock, readJson, writeJson } from "@/lib/json-store";
 import { dataFile } from "@/lib/data-dir";
+import { roleForEmail } from "./admin";
 
 const scrypt = promisify(scryptCallback) as (
   password: string,
@@ -52,8 +53,8 @@ export async function createAccount(email: string, password: string) {
     const account: Account = {
       email: clean,
       secret: await hash(password),
-      // the first account to register owns the platform; everyone after is a customer
-      role: all.length === 0 ? "admin" : "owner",
+      // Only the designated platform owner email receives "admin"; all customers are "owner"
+      role: roleForEmail(clean),
       createdAt: new Date().toISOString(),
     };
     await writeJson(FILE, [...all, account]);
@@ -71,7 +72,8 @@ export async function verifyAccount(email: string, password: string) {
     await scrypt(password, randomBytes(16), 64);
     return null;
   }
-  return (await matches(password, account.secret)) ? account : null;
+  if (!(await matches(password, account.secret))) return null;
+  return { ...account, role: roleForEmail(account.email) };
 }
 
 export async function countAccounts() {

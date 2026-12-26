@@ -363,6 +363,9 @@ export async function POST(request: Request) {
       }
       reply = `${reply}\n\n⏳ Slot held for 15 min (unconfirmed until paid): ${bookingLine(settings, heldPayment.booking.startsAt)}`.trim();
     } else if (booked) {
+      if (!paymentLink && allowedPayUrls.length > 0) {
+        paymentLink = { label: defaultPayLabel, url: allowedPayUrls[0] };
+      }
       reply = `${reply}\n\n✓ ${bookingLine(settings, booked.startsAt)}`.trim();
     }
 

@@ -1,5 +1,7 @@
 import { DAY_KEYS, type OpeningHours, type Settings } from "@/lib/settings/options";
 import { listBookings } from "./store";
+import { workspaceById } from "@/lib/workspace/store";
+import { listBusyWindows } from "@/lib/google/calendar";
 
 /**
  * Free appointment times, worked out from opening hours and what is already
@@ -78,6 +80,14 @@ export async function freeSlots(
       .map((booking) => new Date(booking.startsAt).getTime()),
   );
 
+  // Also check existing busy events in the owner's connected Google Calendar
+  // so Flo never double-books over a personal or existing clinic event.
+  const workspace = await workspaceById(settings.companyId).catch(() => null);
+  const horizonIso = new Date(now.getTime() + (days + 1) * 86_400_000).toISOString();
+  const googleBusy = workspace?.ownerEmail
+    ? await listBusyWindows(workspace.ownerEmail, now.toISOString(), horizonIso).catch(() => [])
+    : [];
+
   // an hour of notice, so the agent never offers a time that is already passing
   const earliest = now.getTime() + 60 * 60_000;
   const hours: OpeningHours = settings.openingHours;
@@ -97,8 +107,11 @@ export async function freeSlots(
     let onThisDay = 0;
     for (let at = from; at + length <= until && found.length < limit && onThisDay < perDay; at += length) {
       const startsAt = instantFor(year, month, day, Math.floor(at / 60), at % 60, zone);
-      if (startsAt.getTime() < earliest) continue;
-      if (booked.has(startsAt.getTime())) continue;
+      const startMs = startsAt.getTime();
+      const endMs = startMs + length * 60_000;
+      if (startMs < earliest) continue;
+      if (booked.has(startMs)) continue;
+      if (googleBusy.some((busy) => startMs < busy.end && endMs > busy.start)) continue;
 
       onThisDay += 1;
       found.push({

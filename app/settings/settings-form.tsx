@@ -362,6 +362,11 @@ export function SettingsForm({ canEdit }: { canEdit: boolean }) {
         <button className="btn" type="submit" disabled={saving || !canEdit}>
           <FloppyDisk weight="fill" /> {canEdit ? (saving ? "Saving…" : "Save settings") : "Sign in to edit"}
         </button>
+        {canEdit && (
+          <a href="/api/workspace/backup?download=1" className="btn btn-ghost" download>
+            Download CRM backup (.json)
+          </a>
+        )}
         <span className={s.note}>{note}</span>
       </div>
     </form>

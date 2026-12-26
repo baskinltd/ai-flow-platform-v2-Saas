@@ -1,7 +1,6 @@
 import { seal, open } from "./crypto";
-import { promises as fs } from "node:fs";
-import path from "node:path";
 import { dataFile } from "@/lib/data-dir";
+import { readJson, writeJson, withFileLock } from "@/lib/json-store";
 
 const AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN = "https://oauth2.googleapis.com/token";
@@ -129,26 +128,23 @@ export async function profileFrom(accessToken: string) {
 type Grant = { email: string; refreshToken: string; connectedAt: string; calendarId?: string };
 const FILE = dataFile("google-grants.json");
 
-async function readAll(): Promise<Record<string, Grant>> {
-  try {
-    return JSON.parse(await fs.readFile(FILE, "utf8"));
-  } catch {
-    return {};
-  }
-}
+const readAll = () => readJson<Record<string, Grant>>(FILE, {});
 
 export async function saveGrant(email: string, refreshToken: string) {
-  const all = await readAll();
-  all[email] = { ...all[email], email, refreshToken: seal(refreshToken), connectedAt: new Date().toISOString() };
-  await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(all, null, 2), "utf8");
+  return withFileLock(FILE, async () => {
+    const all = await readAll();
+    all[email] = { ...all[email], email, refreshToken: seal(refreshToken), connectedAt: new Date().toISOString() };
+    await writeJson(FILE, all);
+  });
 }
 
 export async function setCalendar(email: string, calendarId: string) {
-  const all = await readAll();
-  if (!all[email]) throw new Error("No Google grant for that account.");
-  all[email] = { ...all[email], calendarId };
-  await fs.writeFile(FILE, JSON.stringify(all, null, 2), "utf8");
+  return withFileLock(FILE, async () => {
+    const all = await readAll();
+    if (!all[email]) throw new Error("No Google grant for that account.");
+    all[email] = { ...all[email], calendarId };
+    await writeJson(FILE, all);
+  });
 }
 
 export async function grantFor(email: string) {

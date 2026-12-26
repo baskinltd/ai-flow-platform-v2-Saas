@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { exchangeCode, profileFrom, saveGrant } from "@/lib/google/oauth";
 import { setSession } from "@/lib/session";
 import { workspaceFor } from "@/lib/workspace/store";
+import { roleForEmail } from "@/lib/accounts/admin";
 import { safeRecord } from "@/lib/activity";
 import { publicUrl } from "@/lib/public-url";
 
@@ -43,11 +44,12 @@ export async function GET(request: Request) {
       await saveGrant(profile.email, tokens.refresh_token);
     }
 
-    // first sign in creates this customer's own workspace
+    // first sign in creates this customer's own workspace; platform admin always keeps admin role
     stage = "workspace";
     const workspace = await workspaceFor(profile.email);
     stage = "session";
-    await setSession({ email: profile.email, role: "owner", companyId: workspace.companyId });
+    const role = roleForEmail(profile.email);
+    await setSession({ email: profile.email, role, companyId: workspace.companyId });
 
     safeRecord({
       companyId: workspace.companyId,

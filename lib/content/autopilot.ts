@@ -1,5 +1,5 @@
-import { promises as fs } from "node:fs";
 import { getSettings } from "@/lib/settings/store";
+import { readJson } from "@/lib/json-store";
 import { connectionsFor } from "./connections";
 import { listPosts, savePost } from "./store";
 import { generatePosts, isGeneratorReady } from "./generate";
@@ -39,12 +39,8 @@ const DEFAULT_IMAGE = process.env.CONTENT_DEFAULT_IMAGE_URL ?? "";
 let lastRun = 0;
 
 async function allCompanyIds() {
-  try {
-    const raw = JSON.parse(await fs.readFile(WORKSPACES, "utf8")) as Record<string, { companyId: string }>;
-    return Object.values(raw).map((workspace) => workspace.companyId);
-  } catch {
-    return [];
-  }
+  const raw = await readJson<Record<string, { companyId: string }>>(WORKSPACES, {});
+  return Object.values(raw).map((workspace) => workspace.companyId);
 }
 
 /**
