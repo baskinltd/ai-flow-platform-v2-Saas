@@ -9,7 +9,8 @@ import { busyReply } from "@/lib/busy";
 import { houseCompanyId } from "@/lib/workspace/store";
 import { HOUSE_ABOUT, HOUSE_PREFIX, seedHouseWorkspace } from "@/lib/workspace/seed";
 import { freeSlots } from "@/lib/booking/slots";
-import { confirmBooking, bookingLine, BOOK_MARK, ANY_MARK } from "@/lib/booking/confirm";
+import { confirmBooking, holdBookingForPayment, bookingLine, BOOK_MARK, ANY_MARK } from "@/lib/booking/confirm";
+import { publicUrl } from "@/lib/public-url";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getQuotaState, recordReplyUsage } from "@/lib/billing/usage";
 
@@ -227,6 +228,10 @@ export async function POST(request: Request) {
   // one. Without this "book the appointment" is a claim, not a feature.
   const slots = await freeSlots(settings, { limit: 6 }).catch(() => []);
   const allowedPayUrls = extractAllowedPayUrls(settings, isHouse);
+  const depositAmount = settings.bookingDepositAmount ?? 0;
+  const requiresPaymentForBooking = Boolean(
+    settings.requirePaymentBeforeBooking && (depositAmount > 0 || allowedPayUrls.length > 0),
+  );
   const defaultPayLabel = settings.paymentButtonLabel?.trim() || (isHouse ? "Open Billing & Pay with Stripe" : "Pay securely with Stripe");
   const paymentPromptLines =
     allowedPayUrls.length > 0
@@ -273,12 +278,16 @@ export async function POST(request: Request) {
           ...slots.map((slot, index) => `  ${index + 1}. ${slot.label}`),
           "",
           "Offer two or three of these when someone wants to book. Never invent a different time and NEVER print raw ISO timestamps like 2026-12-28T09:00:00.000Z.",
-          "Once the customer settles on one AND has given a name or a way to reach them, confirm it in",
-          "your own words and finish the message with [[BOOK:n]] where n is that appointment's number",
-          "from the list above. Just the number: [[BOOK:3]]. Never write the date inside the marker.",
+          "Once the customer settles on one AND has given a name or a way to reach them,",
+          requiresPaymentForBooking
+            ? "explain clearly that their chosen slot is temporarily held for 15 minutes and will only be confirmed once payment is completed, then finish with [[BOOK:n]] so our system holds the slot and attaches the Stripe payment button automatically."
+            : "confirm it in your own words and finish the message with [[BOOK:n]] where n is that appointment's number from the list above.",
+          "Just the number: [[BOOK:3]]. Never write the date inside the marker.",
           "Write it only at that moment, never while still offering.",
           "Name a time exactly as it is written above. Do not translate the weekday loosely.",
-          "After a booking is confirmed, say so and stop. Ask nothing further.",
+          requiresPaymentForBooking
+            ? "You can also send a payment link before booking if the customer prefers to pay first — both flows work smoothly."
+            : "After a booking is confirmed, say so and stop. Ask nothing further.",
         ]
       : []),
   ].join("\n");
@@ -304,16 +313,28 @@ export async function POST(request: Request) {
     // sentence is written rather than templated so it lands in the language the
     // customer actually wrote in.
     let booked: Awaited<ReturnType<typeof confirmBooking>> = null;
+    let heldPayment: Awaited<ReturnType<typeof holdBookingForPayment>> = null;
     const marked = answer.unsure ? null : answer.text.match(BOOK_MARK);
     const chosen = marked ? slots[Number(marked[1]) - 1] : undefined;
     if (chosen) {
-      booked = await confirmBooking({
-        settings,
-        startsAt: chosen.startsAt,
-        customerEmail: known.email || undefined,
-        // the phone is often all a walk-in trade ever gives
-        customerName: known.phone || undefined,
-      }).catch(() => null);
+      if (requiresPaymentForBooking) {
+        heldPayment = await holdBookingForPayment({
+          settings,
+          startsAt: chosen.startsAt,
+          origin: publicUrl("/", request).origin,
+          customerEmail: known.email || undefined,
+          customerName: known.phone || undefined,
+          fallbackPayUrl: allowedPayUrls[0],
+        }).catch(() => null);
+      } else {
+        booked = await confirmBooking({
+          settings,
+          startsAt: chosen.startsAt,
+          customerEmail: known.email || undefined,
+          // the phone is often all a walk-in trade ever gives
+          customerName: known.phone || undefined,
+        }).catch(() => null);
+      }
     }
 
     let rawReply = answer.unsure
@@ -325,14 +346,23 @@ export async function POST(request: Request) {
       : resolvePaymentLink(rawReply, message, allowedPayUrls, defaultPayLabel);
 
     let reply = tidyText(extractedPay.text.replaceAll(UNSURE, "").replace(ANY_MARK, "")).trim().slice(0, 2_000);
-    const paymentLink = extractedPay.paymentLink;
+    let paymentLink = extractedPay.paymentLink;
 
     // the marker said yes but the calendar said no: somebody took the slot
     // between the offer and the answer, and the customer has to hear that
-    if (marked && !booked) {
+    if (marked && !booked && !heldPayment) {
       reply = `${reply}\n\nThat time has just gone. Shall I look at the next one?`.trim();
     }
-    if (booked) {
+    if (heldPayment) {
+      const amtLabel =
+        depositAmount > 0
+          ? `Pay ${depositAmount} ${(settings.bookingDepositCurrency || "usd").toUpperCase()} & Confirm Slot`
+          : defaultPayLabel;
+      if (heldPayment.checkoutUrl) {
+        paymentLink = { label: amtLabel, url: heldPayment.checkoutUrl };
+      }
+      reply = `${reply}\n\n⏳ Slot held for 15 min (unconfirmed until paid): ${bookingLine(settings, heldPayment.booking.startsAt)}`.trim();
+    } else if (booked) {
       reply = `${reply}\n\n✓ ${bookingLine(settings, booked.startsAt)}`.trim();
     }
 

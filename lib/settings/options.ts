@@ -59,5 +59,10 @@ export type Settings = {
   stripePaymentUrl?: string;
   paymentButtonLabel?: string;
   paymentCatalog?: string;
+  /** When enabled, chat bookings hold the slot for 15 min and confirm only after Stripe payment. */
+  requirePaymentBeforeBooking?: boolean;
+  /** Deposit/booking price in whole currency units (e.g. 29 or 39) for automatic Stripe Checkout. */
+  bookingDepositAmount?: number;
+  bookingDepositCurrency?: string;
   updatedAt: string;
 };

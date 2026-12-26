@@ -90,6 +90,18 @@ export async function PUT(request: Request) {
     stripePaymentUrl: optionalUrl(body.stripePaymentUrl, current.stripePaymentUrl ?? ""),
     paymentButtonLabel: optionalText(body.paymentButtonLabel, current.paymentButtonLabel ?? "Pay securely with Stripe", 80),
     paymentCatalog: optionalText(body.paymentCatalog, current.paymentCatalog ?? "", 1500),
+    requirePaymentBeforeBooking:
+      typeof body.requirePaymentBeforeBooking === "boolean"
+        ? body.requirePaymentBeforeBooking
+        : Boolean(current.requirePaymentBeforeBooking),
+    bookingDepositAmount:
+      typeof body.bookingDepositAmount === "number" && Number.isFinite(body.bookingDepositAmount) && body.bookingDepositAmount >= 0 && body.bookingDepositAmount <= 50_000
+        ? Math.round(body.bookingDepositAmount * 100) / 100
+        : (current.bookingDepositAmount ?? 0),
+    bookingDepositCurrency:
+      typeof body.bookingDepositCurrency === "string" && /^[a-zA-Z]{3}$/.test(body.bookingDepositCurrency.trim())
+        ? body.bookingDepositCurrency.trim().toLowerCase()
+        : (current.bookingDepositCurrency ?? "usd"),
     openingHours,
     timezone,
     slotMinutes:

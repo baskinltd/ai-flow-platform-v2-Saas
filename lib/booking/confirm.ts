@@ -1,5 +1,6 @@
-import { saveBooking, slotTaken, type Booking } from "./store";
+import { HOLD_MINUTES, releaseExpired, saveBooking, slotTaken, type Booking } from "./store";
 import { slotIsFree } from "./slots";
+import { createCheckout } from "./stripe";
 import { safeRecord } from "@/lib/activity";
 import type { Settings } from "@/lib/settings/options";
 import { workspaceById } from "@/lib/workspace/store";
@@ -105,6 +106,83 @@ export async function confirmBooking(input: {
     });
     return saved;
   }
+}
+
+/**
+ * Holds a requested slot for 15 minutes pending Stripe payment.
+ *
+ * The appointment is NOT confirmed and NOT written to Google Calendar until
+ * Stripe sends `checkout.session.completed` (or the business confirms payment).
+ * Unpaid holds expire automatically after HOLD_MINUTES via releaseExpired().
+ */
+export async function holdBookingForPayment(input: {
+  settings: Settings;
+  startsAt: string;
+  origin: string;
+  customerName?: string;
+  customerEmail?: string;
+  service?: string;
+  fallbackPayUrl?: string;
+}): Promise<{ booking: Booking; checkoutUrl: string } | null> {
+  const { settings, startsAt, origin } = input;
+
+  await releaseExpired().catch(() => 0);
+  if (!(await slotIsFree(settings, startsAt))) return null;
+  if (await slotTaken(settings.companyId, startsAt)) return null;
+
+  const starts = new Date(startsAt);
+  const ends = new Date(starts.getTime() + (settings.slotMinutes || 60) * 60_000);
+  const workspace = await workspaceById(settings.companyId);
+  const amountCents = Math.max(0, Math.round((settings.bookingDepositAmount ?? 0) * 100));
+  const currency = (settings.bookingDepositCurrency || "usd").toLowerCase();
+
+  const booking: Booking = {
+    id: crypto.randomUUID(),
+    companyId: settings.companyId,
+    ownerEmail: workspace?.ownerEmail ?? "",
+    customerName: (input.customerName || "").slice(0, 120),
+    customerEmail: (input.customerEmail || "").slice(0, 254),
+    startsAt: starts.toISOString(),
+    endsAt: ends.toISOString(),
+    service: (input.service || `${settings.companyName || "Appointment"} booking`).slice(0, 120),
+    amountCents,
+    currency,
+    status: "held",
+    holdUntil: new Date(Date.now() + HOLD_MINUTES * 60_000).toISOString(),
+    createdAt: new Date().toISOString(),
+  };
+
+  let checkoutUrl = input.fallbackPayUrl || settings.stripePaymentUrl || "";
+
+  if (amountCents > 0) {
+    try {
+      const checkout = await createCheckout({
+        bookingId: booking.id,
+        service: booking.service,
+        amountCents,
+        currency,
+        customerEmail: booking.customerEmail || "customer@aiflow.today",
+        successUrl: `${origin}/calendar?booked=${booking.id}`,
+        cancelUrl: `${origin}/calendar?cancelled=${booking.id}`,
+      });
+      booking.stripeSessionId = checkout.id;
+      if (checkout.url) checkoutUrl = checkout.url;
+    } catch {
+      // Fall back to merchant's configured Stripe Payment Link when Checkout API is unavailable.
+    }
+  }
+
+  await saveBooking(booking);
+
+  safeRecord({
+    companyId: settings.companyId,
+    kind: "booking.held",
+    level: "info",
+    title: `Slot held (${HOLD_MINUTES}m pending payment)`,
+    detail: `${booking.customerName || booking.customerEmail || "A customer"} · ${bookingLine(settings, booking.startsAt)}`,
+  });
+
+  return { booking, checkoutUrl };
 }
 
 /**

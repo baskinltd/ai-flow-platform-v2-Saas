@@ -315,6 +315,46 @@ export function SettingsForm({ canEdit }: { canEdit: boolean }) {
           onChange={(e) => set("paymentCatalog", e.target.value)}
           placeholder={"Haircut — $45 — https://buy.stripe.com/...\nBooking deposit — $20 — https://buy.stripe.com/..."}
         />
+
+        <label className={s.check} style={{ marginTop: "14px" }}>
+          <input
+            type="checkbox"
+            checked={Boolean(settings.requirePaymentBeforeBooking)}
+            onChange={(e) => set("requirePaymentBeforeBooking", e.target.checked)}
+          />
+          <span>Hold slot &amp; require Stripe payment to confirm appointment</span>
+        </label>
+        <p className={s.hint}>
+          When enabled, Flo reserves the chosen time slot for 15 minutes and drops a Stripe payment button right in chat. The appointment stays unconfirmed until paid (and is written to Google Calendar automatically as soon as Stripe confirms payment).
+        </p>
+
+        {settings.requirePaymentBeforeBooking && (
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 120px", gap: "10px", marginTop: "8px" }}>
+            <div>
+              <label htmlFor="booking-deposit-amount">Booking deposit / price (0 = use Primary Payment Link)</label>
+              <input
+                id="booking-deposit-amount"
+                type="number"
+                min={0}
+                max={50000}
+                step="1"
+                value={settings.bookingDepositAmount ?? 0}
+                onChange={(e) => set("bookingDepositAmount", Math.max(0, Number(e.target.value) || 0))}
+                placeholder="39"
+              />
+            </div>
+            <div>
+              <label htmlFor="booking-deposit-currency">Currency</label>
+              <input
+                id="booking-deposit-currency"
+                maxLength={3}
+                value={(settings.bookingDepositCurrency ?? "usd").toUpperCase()}
+                onChange={(e) => set("bookingDepositCurrency", e.target.value.toLowerCase())}
+                placeholder="USD"
+              />
+            </div>
+          </div>
+        )}
         <p className={s.hint}>Only exact HTTPS links saved here are allowed — Flo can never invent or alter a payment URL.</p>
       </section>
 

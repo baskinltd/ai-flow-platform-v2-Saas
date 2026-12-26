@@ -29,6 +29,9 @@ export function defaults(companyId: string): Settings {
     stripePaymentUrl: "",
     paymentButtonLabel: "Pay securely with Stripe",
     paymentCatalog: "",
+    requirePaymentBeforeBooking: false,
+    bookingDepositAmount: 0,
+    bookingDepositCurrency: "usd",
     updatedAt: new Date().toISOString(),
   };
 }
