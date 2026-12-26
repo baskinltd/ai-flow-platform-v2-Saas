@@ -156,6 +156,67 @@ export function playFloCue(kind: "pet" | "open" = "pet") {
   }
 }
 
+/**
+ * Realistic gentle 3-tap glass paw-scratch sound (0ms, 210ms, 420ms), synced
+ * directly to Flo's visual paw-tapping animation when getting the user's attention.
+ */
+export function playPawTap() {
+  if (typeof window === "undefined") return;
+  const AudioCtor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtor) return;
+
+  try {
+    if (!audioCtx) audioCtx = new AudioCtor();
+    if (audioCtx.state === "suspended") void audioCtx.resume();
+
+    const now = audioCtx.currentTime;
+    const taps = [0, 0.21, 0.42];
+    for (const offset of taps) {
+      if (!audioCtx) return;
+      const t = now + offset;
+
+      // Soft resonant glass tap
+      const osc = audioCtx.createOscillator();
+      const oscGain = audioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(260, t);
+      osc.frequency.exponentialRampToValueAtTime(95, t + 0.055);
+      oscGain.gain.setValueAtTime(0.0001, t);
+      oscGain.gain.exponentialRampToValueAtTime(0.09, t + 0.008);
+      oscGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.065);
+      osc.connect(oscGain);
+      oscGain.connect(audioCtx.destination);
+      osc.start(t);
+      osc.stop(t + 0.07);
+
+      // Delicate claw-brush micro-scratch burst
+      const sampleCount = Math.floor(audioCtx.sampleRate * 0.045);
+      const buffer = audioCtx.createBuffer(1, sampleCount, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < sampleCount; i++) {
+        data[i] = (Math.random() * 2 - 1) * (1 - i / sampleCount);
+      }
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = buffer;
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(1700, t);
+      filter.Q.setValueAtTime(2.4, t);
+      const nGain = audioCtx.createGain();
+      nGain.gain.setValueAtTime(0.0001, t);
+      nGain.gain.exponentialRampToValueAtTime(0.065, t + 0.01);
+      nGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(audioCtx.destination);
+      noise.start(t);
+      noise.stop(t + 0.05);
+    }
+  } catch {
+    // ignore audio context restrictions
+  }
+}
+
 /** getVoices() is empty on first call in every browser but Safari. */
 export function warmVoices() {
   if (typeof window === "undefined" || !window.speechSynthesis) return;
@@ -170,26 +231,26 @@ const NOVELTY =
   /albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|good news|jester|junior|organ|ralph|superstar|trinoids|whisper|wobble|zarvox|hysterical|pipe|grandma|grandpa|rocko|shelley|sandy|eddy|flo|reed|fred|kathy|princess|bruce|agnes|victoria/i;
 
 /**
- * Consistent soft, warm male voices ranked first across languages so Flo never
- * jumps between male and female personas.
+ * Consistent warm, gentle female voices ranked first across languages so Flo
+ * always matches Aoede and never jumps to a male voice.
  */
-const SOFT_MALE: Record<string, RegExp> = {
-  en: /daniel|andrew|brian|evan|nathan|guy|arthur|aaron|oliver|ryan|christopher/i,
-  ru: /yuri|dmitry|pavel|maxim|aleksandr|sergey/i,
-  uk: /ostap|dmytro/i,
-  es: /alvaro|jorge|diego|carlos|tomas/i,
-  fr: /henri|thomas|nicolas|remy/i,
-  de: /conrad|markus|florian|stefan|martin/i,
-  it: /diego|luca|giuseppe/i,
-  pt: /antonio|fabio|duarte|felipe/i,
-  pl: /marek|adam/i,
-  tr: /ahmet|cem/i,
-  ar: /hamed|tarik|maged|shakir/i,
-  he: /avri/i,
-  hi: /madhur|rishi/i,
-  zh: /yunxi|yunjian|yunyang/i,
-  ja: /keita|otoya/i,
-  ko: /injoon|hyunsu/i,
+const SOFT_FEMALE: Record<string, RegExp> = {
+  en: /samantha|ava|allison|aria|jenny|zira|karen|moira|tessa|serena|susan|google us english|google uk english female/i,
+  ru: /milena|katya|svetlana|irina|yelena|google русский/i,
+  uk: /lesya|polina|google українська/i,
+  es: /monica|paulina|elena|helena|laura|google español/i,
+  fr: /amelie|audrey|denise|thomasina|celine|google français/i,
+  de: /anna|petra|katja|helena|google deutsch/i,
+  it: /alice|federica|elsa|google italiano/i,
+  pt: /luciana|joana|francisca|google português/i,
+  pl: /zosia|paulina|agnieszka|google polski/i,
+  tr: /yelda|emel|google türkçe/i,
+  ar: /laila|mageda|zariyah|salma/i,
+  he: /carmit|hila/i,
+  hi: /lekha|swara|google हिन्दी/i,
+  zh: /tingting|xiaoxiao|sinji|meijia/i,
+  ja: /kyoko|nanami|o-ren/i,
+  ko: /yuna|sunhi/i,
 };
 
 function pickVoice(lang: string): SpeechSynthesisVoice | null {
@@ -202,11 +263,11 @@ function pickVoice(lang: string): SpeechSynthesisVoice | null {
   const family = cache.filter((v) => norm(v).startsWith(root) && !NOVELTY.test(v.name));
   if (!family.length) return null;
 
-  const male = SOFT_MALE[root];
+  const female = SOFT_FEMALE[root];
   const score = (v: SpeechSynthesisVoice) => {
     let n = 0;
-    // Strongly prefer a consistent warm male voice so gender never jumps
-    if (male?.test(v.name)) n += 20;
+    // Strongly prefer a consistent warm female voice matching Aoede
+    if (female?.test(v.name)) n += 22;
     if (/natural|neural|online/i.test(v.name)) n += 12;
     if (/premium|enhanced/i.test(v.name)) n += 10;
     if (!v.localService) n += 5;
@@ -332,11 +393,13 @@ export function say(text: string, { onStart, onEnd, companyId }: Speaking = {}) 
   hush();
   const runId = activeRun;
 
-  // Lock language ONCE for the entire reply and use studio neural TTS ONLY
-  // (never fall back to robotic browser speechSynthesis).
+  // Lock language ONCE for the entire reply: try Studio Neural TTS first, and if
+  // free-tier cloud TTS quota is temporarily exhausted, fall back cleanly to the
+  // best warm FEMALE native voice so Flo never goes silent or jumps to a male voice.
   const { lang, speak } = langOf(text);
-  const parts = chunk(speak, 340);
+  const parts = chunk(speak, 380);
   if (!parts.length) return false;
+  const fallbackVoice = pickVoice(lang);
 
   const controller = new AbortController();
   activeAbort = controller;
@@ -359,13 +422,15 @@ export function say(text: string, { onStart, onEnd, companyId }: Speaking = {}) 
         const neural = await fetchNeuralChunk(part, lang, controller.signal, companyId);
         if (runId !== activeRun) return;
 
-        if (!neural) {
-          // Stay silent rather than falling back to a robotic system voice.
-          return;
+        if (neural) {
+          markStart();
+          const played = await playBlob(neural, runId);
+          if (played) continue;
         }
+        // Seamless warm female fallback when cloud TTS quota is temporarily full
+        if (runId !== activeRun) return;
         markStart();
-        const played = await playBlob(neural, runId);
-        if (!played) return;
+        await speakChunkBrowser(part, lang, fallbackVoice, runId);
       }
     } finally {
       if (runId === activeRun) {

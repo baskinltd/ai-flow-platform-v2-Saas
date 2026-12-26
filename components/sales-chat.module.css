@@ -350,7 +350,8 @@
 
 .flo[data-open="true"]:hover,
 .flo[data-open="true"][data-mood="speaking"],
-.flo[data-open="true"][data-mood="listening"] {
+.flo[data-open="true"][data-mood="listening"],
+.flo[data-open="true"][data-tapping="true"] {
   animation-play-state: paused;
 }
 

@@ -83,9 +83,13 @@ export async function POST(request: Request) {
   }
 
   // 1. Google Gemini Native TTS — gentle, warm multilingual studio voice (default: "Aoede")
+  // Try flash-tts first, then pro-tts (separate free-tier quota pools) before falling back.
   if (geminiKey) {
     try {
-      const model = process.env.GEMINI_TTS_MODEL || "gemini-2.5-flash-preview-tts";
+      const primaryModel = process.env.GEMINI_TTS_MODEL || "gemini-2.5-flash-preview-tts";
+      const models = primaryModel === "gemini-2.5-pro-preview-tts"
+        ? [primaryModel]
+        : [primaryModel, "gemini-2.5-pro-preview-tts"];
       let workspaceVoice = "";
       if (!requestedVoice) {
         const targetId = companyId || (await houseCompanyId().catch(() => "preview"));
@@ -93,7 +97,7 @@ export async function POST(request: Request) {
         workspaceVoice = wsSettings?.ttsVoice || "";
       }
       const voiceName = requestedVoice || workspaceVoice || process.env.GEMINI_TTS_VOICE || "Aoede";
-      for (let attempt = 0; attempt < 2; attempt++) {
+      for (const model of models) {
         const res = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`,
           {
@@ -110,18 +114,14 @@ export async function POST(request: Request) {
                 },
               },
             }),
-            signal: AbortSignal.timeout(22_000),
+            signal: AbortSignal.timeout(18_000),
           },
         );
 
         if (!res.ok) {
           const errSnippet = await res.text().catch(() => "");
-          console.error("[tts/gemini] status:", res.status, "attempt:", attempt + 1, errSnippet.slice(0, 200));
-          if (attempt === 0 && (res.status === 429 || res.status >= 500)) {
-            await new Promise((r) => setTimeout(r, 550));
-            continue;
-          }
-          break;
+          console.error("[tts/gemini] model:", model, "status:", res.status, errSnippet.slice(0, 180));
+          continue;
         }
 
         const data = (await res.json()) as {
@@ -142,9 +142,6 @@ export async function POST(request: Request) {
               "Cache-Control": "no-store",
             },
           });
-        }
-        if (attempt === 0) {
-          await new Promise((r) => setTimeout(r, 400));
         }
       }
     } catch {

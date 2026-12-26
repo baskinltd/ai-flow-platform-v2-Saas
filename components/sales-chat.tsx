@@ -4,7 +4,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUp, ChatCircleDots, CreditCard, Microphone, SpeakerHigh, SpeakerSlash, Stop, X } from "@phosphor-icons/react";
 import type { Mood } from "./moods";
 import { Mascot } from "./mascot";
-import { hush, playFloCue, say, warmVoices } from "./speech";
+import { hush, playFloCue, playPawTap, say, warmVoices } from "./speech";
 import s from "./sales-chat.module.css";
 
 type PaymentLink = { label: string; url: string };
@@ -100,6 +100,7 @@ export function SalesChat() {
   const [quip, setQuip] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [talking, setTalking] = useState(false);
+  const [tapping, setTapping] = useState(false);
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [micNote, setMicNote] = useState<string | null>(null);
@@ -187,6 +188,35 @@ export function SalesChat() {
     },
     [voice],
   );
+
+  // When the chat is open and the visitor goes quiet, Flo gently scratches/taps
+  // the glass with a spotted paw + synchronized tap sound to invite conversation.
+  useEffect(() => {
+    if (!open || loading || typing || talking || recording || transcribing) {
+      setTapping(false);
+      return;
+    }
+    let tapReset: number | null = null;
+    let repeat: number | null = null;
+    const triggerTap = () => {
+      setTapping(true);
+      if (voice) playPawTap();
+      const lastText = messages[messages.length - 1]?.text || "";
+      const isRu = /[\u0400-\u04ff]/.test(lastText) || (typeof navigator !== "undefined" && /^ru/i.test(navigator.language));
+      setQuip(isRu ? "Тук-тук! Я тут, помочь с выбором? 🐾" : "Tap-tap! Still here if you need help 🐾");
+      if (tapReset) window.clearTimeout(tapReset);
+      tapReset = window.setTimeout(() => setTapping(false), 1250);
+    };
+    const first = window.setTimeout(() => {
+      triggerTap();
+      repeat = window.setInterval(triggerTap, 32_000);
+    }, 18_000);
+    return () => {
+      window.clearTimeout(first);
+      if (repeat) window.clearInterval(repeat);
+      if (tapReset) window.clearTimeout(tapReset);
+    };
+  }, [open, loading, typing, talking, recording, transcribing, voice, messages]);
 
   const clearNudges = useCallback(() => {
     nudgeTimers.current.forEach((id) => window.clearTimeout(id));
@@ -542,6 +572,7 @@ export function SalesChat() {
         mood={mood}
         size={136}
         open={open}
+        tapping={tapping}
         onClick={open ? petFlo : launch}
         label={open ? "Pet Flo" : "Chat with Flo"}
         decorative={!open}

@@ -26,6 +26,7 @@ export function Mascot({
   decorative = false,
   label,
   trackPointer = true,
+  tapping = false,
 }: {
   mood?: Mood;
   size?: number;
@@ -36,6 +37,7 @@ export function Mascot({
   decorative?: boolean;
   label?: string;
   trackPointer?: boolean;
+  tapping?: boolean;
 }) {
   const [art, setArt] = useState<"unknown" | "yes" | "no">("unknown");
   const [idlePose, setIdlePose] = useState<"rest" | "curious" | "greeting">("rest");
@@ -137,6 +139,7 @@ export function Mascot({
       data-mood={effectiveMood}
       data-pose={effectiveMood === "idle" ? idlePose : effectiveMood}
       data-reacting={celebrating ? "true" : undefined}
+      data-tapping={tapping ? "true" : undefined}
       data-open={open ? "true" : "false"}
       data-pending={art === "unknown" ? "true" : undefined}
       style={style}
@@ -177,6 +180,28 @@ export function Mascot({
           <i />
           <i />
           <i />
+        </span>
+      )}
+
+      {tapping && (
+        <span className={s.pawTap} aria-hidden="true">
+          <span className={s.tapRing} />
+          <span className={s.tapRing} />
+          <span className={s.tapRing} />
+          <svg viewBox="0 0 64 64" width="38" height="38" className={s.pawSvg}>
+            <ellipse cx="32" cy="40" rx="14" ry="11" fill="#ffffff" stroke="#1e242b" strokeWidth="2.4" />
+            <ellipse cx="32" cy="41" rx="9" ry="6.5" fill="#f39ab2" />
+            <circle cx="17" cy="24" r="6" fill="#ffffff" stroke="#1e242b" strokeWidth="2.2" />
+            <circle cx="17" cy="24" r="3" fill="#f39ab2" />
+            <circle cx="27" cy="17" r="6" fill="#ffffff" stroke="#1e242b" strokeWidth="2.2" />
+            <circle cx="27" cy="17" r="3" fill="#f39ab2" />
+            <circle cx="38" cy="17" r="6" fill="#ffffff" stroke="#1e242b" strokeWidth="2.2" />
+            <circle cx="38" cy="17" r="3" fill="#f39ab2" />
+            <circle cx="47" cy="24" r="6" fill="#ffffff" stroke="#1e242b" strokeWidth="2.2" />
+            <circle cx="47" cy="24" r="3" fill="#f39ab2" />
+            <circle cx="24" cy="47" r="2.2" fill="#1e242b" />
+            <circle cx="41" cy="45" r="1.9" fill="#1e242b" />
+          </svg>
         </span>
       )}
 
