@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp, ChatCircleDots, SpeakerHigh, SpeakerSlash, X } from "@phosphor-icons/react";
+import { ArrowUp, ChatCircleDots, Microphone, SpeakerHigh, SpeakerSlash, Stop, X } from "@phosphor-icons/react";
 import type { Mood } from "./moods";
 import { Mascot } from "./mascot";
 import { hush, say, warmVoices } from "./speech";
@@ -10,7 +10,7 @@ import s from "./sales-chat.module.css";
 type Message = { role: "agent" | "customer"; text: string };
 
 const STORE = "ai_flow_chat_v1";
-const OPENER = "Hey! I'm Flo, the AI FLOW assistant. Ask me about pricing, payment, WordPress & Shopify, or what happens to a lead at 2am.";
+const OPENER = "Hey! I'm Flo, the AI FLOW assistant. Type or tap the mic to talk — ask about pricing, payment, WordPress & Shopify, or a 2am lead.";
 
 const QUICK_PROMPTS = [
   "What AI are you?",
@@ -20,7 +20,7 @@ const QUICK_PROMPTS = [
 ];
 
 const PET_QUIPS = [
-  "Woof! Tap any topic below or ask me anything.",
+  "Woof! Tap the mic and talk to me anytime.",
   "Always awake — even at 3am!",
   "Ready to plug into WordPress or Shopify in minutes.",
   "Good human! Want to see pricing or try a demo?",
@@ -58,6 +58,12 @@ function visitorId() {
   return id;
 }
 
+function preferredAudioMime() {
+  if (typeof MediaRecorder === "undefined") return "";
+  const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"];
+  return candidates.find((type) => MediaRecorder.isTypeSupported(type)) || "";
+}
+
 export function SalesChat() {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -70,35 +76,50 @@ export function SalesChat() {
   const [quip, setQuip] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [talking, setTalking] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [micNote, setMicNote] = useState<string | null>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const revealTimer = useRef<number | null>(null);
   const quipTimer = useRef<number | null>(null);
+  const recordTimer = useRef<number | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
   const petIndex = useRef(0);
 
   const mood: Mood =
     quip
       ? "happy"
-      : talking || typing
-        ? "speaking"
-        : loading
-          ? "thinking"
-          : draft.trim().length > 0 || open
-            ? "listening"
-            : "idle";
+      : recording
+        ? "listening"
+        : talking || typing
+          ? "speaking"
+          : loading || transcribing
+            ? "thinking"
+            : draft.trim().length > 0 || open
+              ? "listening"
+              : "idle";
 
-  const statusLine = quip
-    ? quip
-    : loading
-      ? "Thinking…"
-      : talking || typing
-        ? "Speaking…"
-        : draft.trim().length > 0
-          ? "Listening…"
-          : name
-            ? `Talking with ${name} · Tap Flo to pet`
-            : "Online · Tap Flo to say hi";
+  const statusLine = recording
+    ? "Listening to you… tap Stop to send"
+    : transcribing
+      ? "Understanding your voice…"
+      : quip
+        ? quip
+        : micNote
+          ? micNote
+          : loading
+            ? "Thinking…"
+            : talking || typing
+              ? "Speaking…"
+              : draft.trim().length > 0
+                ? "Listening…"
+                : name
+                  ? `Talking with ${name} · Mic ready`
+                  : "Online · Tap mic to talk or pet Flo";
 
   const lastAgent = [...messages].reverse().find((m) => m.role === "agent")?.text;
   const said = open ? quip || typing || (talking ? lastAgent : null) : null;
@@ -128,7 +149,7 @@ export function SalesChat() {
     const seen = sessionStorage.getItem(`${STORE}_teaser`);
     if (seen) return;
     const timer = window.setTimeout(() => {
-      setTeaser(name ? `Good to see you again, ${name}.` : "Got a customer question? Try me.");
+      setTeaser(name ? `Good to see you again, ${name}.` : "Got a question? Talk or chat with Flo.");
       sessionStorage.setItem(`${STORE}_teaser`, "1");
     }, 6000);
     return () => window.clearTimeout(timer);
@@ -164,11 +185,22 @@ export function SalesChat() {
     [speak],
   );
 
+  const releaseMic = useCallback(() => {
+    if (recordTimer.current) {
+      window.clearTimeout(recordTimer.current);
+      recordTimer.current = null;
+    }
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    recorderRef.current = null;
+  }, []);
+
   useEffect(() => () => {
     if (revealTimer.current) window.clearTimeout(revealTimer.current);
     if (quipTimer.current) window.clearTimeout(quipTimer.current);
+    releaseMic();
     hush();
-  }, []);
+  }, [releaseMic]);
 
   // He greets out loud when the panel opens. Speech needs a user gesture and
   // the click on the launcher is one, so this is the only moment it is allowed.
@@ -189,6 +221,7 @@ export function SalesChat() {
       if (spotted && !name) setName(spotted);
 
       setQuip(null);
+      setMicNote(null);
       setMessages((current) => [...current, { role: "customer", text: message }]);
       setDraft("");
       setLoading(true);
@@ -220,6 +253,91 @@ export function SalesChat() {
     await sendText(draft);
   }
 
+  const stopRecording = useCallback(() => {
+    const rec = recorderRef.current;
+    if (rec && rec.state !== "inactive") {
+      rec.stop();
+    } else {
+      releaseMic();
+      setRecording(false);
+    }
+  }, [releaseMic]);
+
+  const toggleMic = useCallback(async () => {
+    if (recording) {
+      stopRecording();
+      return;
+    }
+    if (loading || transcribing) return;
+
+    hush();
+    setTalking(false);
+    setMicNote(null);
+    setQuip(null);
+
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setMicNote("Microphone is not supported in this browser.");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      chunksRef.current = [];
+
+      const mimeType = preferredAudioMime();
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      recorderRef.current = recorder;
+
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunksRef.current.push(event.data);
+      };
+
+      recorder.onstop = () => {
+        const recordedType = recorder.mimeType || mimeType || "audio/webm";
+        const ext = recordedType.includes("mp4") ? "m4a" : recordedType.includes("ogg") ? "ogg" : "webm";
+        const blob = new Blob(chunksRef.current, { type: recordedType });
+        chunksRef.current = [];
+        releaseMic();
+        setRecording(false);
+
+        if (blob.size < 400) {
+          setMicNote("Didn't catch that — hold a bit longer and try again.");
+          return;
+        }
+
+        setTranscribing(true);
+        void (async () => {
+          try {
+            const form = new FormData();
+            form.append("file", blob, `voice.${ext}`);
+            const res = await fetch("/api/stt", { method: "POST", body: form });
+            const data = (await res.json().catch(() => ({}))) as { text?: string; message?: string };
+            if (res.ok && data.text?.trim()) {
+              setTranscribing(false);
+              await sendText(data.text.trim());
+              return;
+            }
+            setMicNote(data.message || "Could not understand audio. Try again.");
+          } catch {
+            setMicNote("Voice connection failed. Please try again.");
+          } finally {
+            setTranscribing(false);
+          }
+        })();
+      };
+
+      recorder.start();
+      setRecording(true);
+      // Auto-stop after 20 seconds so clips stay fast and snappy.
+      recordTimer.current = window.setTimeout(() => stopRecording(), 20_000);
+    } catch {
+      releaseMic();
+      setRecording(false);
+      setMicNote("Allow microphone access in your browser to talk to Flo.");
+    }
+  }, [recording, loading, transcribing, releaseMic, sendText, stopRecording]);
+
   function petFlo() {
     const next = PET_QUIPS[petIndex.current % PET_QUIPS.length];
     petIndex.current += 1;
@@ -240,8 +358,13 @@ export function SalesChat() {
   function launch() {
     setTeaser(null);
     setQuip(null);
+    setMicNote(null);
     setOpen((value) => {
-      if (value) { hush(); setTalking(false); }
+      if (value) {
+        if (recording) stopRecording();
+        hush();
+        setTalking(false);
+      }
       return !value;
     });
     setTimeout(() => inputRef.current?.focus(), 0);
@@ -262,7 +385,7 @@ export function SalesChat() {
             />
             <div className={s.who}>
               <b>Flo</b>
-              <small>{statusLine}</small>
+              <small data-recording={recording ? "true" : undefined}>{statusLine}</small>
             </div>
             <button type="button" onClick={toggleVoice} aria-label={voice ? "Turn the voice off" : "Turn the voice on"}>
               {voice ? <SpeakerHigh weight="fill" /> : <SpeakerSlash weight="fill" />}
@@ -275,12 +398,12 @@ export function SalesChat() {
               <p key={`${message.role}-${index}`} data-role={message.role}>{message.text}</p>
             ))}
             {typing && <p data-role="agent">{typing}<i className={s.caret} /></p>}
-            {loading && !typing && (
+            {(loading || transcribing) && !typing && (
               <p data-role="agent" className={s.dots}><span /><span /><span /></p>
             )}
           </div>
 
-          {!loading && !typing && (
+          {!loading && !typing && !recording && !transcribing && (
             <div className={s.chips} aria-label="Quick questions">
               {QUICK_PROMPTS.map((prompt) => (
                 <button
@@ -295,7 +418,18 @@ export function SalesChat() {
             </div>
           )}
 
-          <form className={s.form} onSubmit={submit}>
+          <form className={s.form} data-recording={recording ? "true" : undefined} onSubmit={submit}>
+            <button
+              type="button"
+              className={s.mic}
+              data-recording={recording ? "true" : undefined}
+              disabled={loading || transcribing}
+              onClick={() => void toggleMic()}
+              aria-label={recording ? "Stop recording and send" : "Talk to Flo"}
+              title={recording ? "Stop & send" : "Talk to Flo"}
+            >
+              {recording ? <Stop weight="fill" /> : <Microphone weight="fill" />}
+            </button>
             <label htmlFor="flo-message" className="sr-only">Your message</label>
             <input
               ref={inputRef}
@@ -303,11 +437,19 @@ export function SalesChat() {
               name="message"
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
-              placeholder="Ask Flo anything…"
+              placeholder={recording ? "Listening… tap Stop to send" : "Ask or talk to Flo…"}
+              disabled={recording || transcribing}
               autoComplete="off"
               maxLength={600}
             />
-            <button type="submit" disabled={loading || !draft.trim()} aria-label="Send message"><ArrowUp weight="bold" /></button>
+            <button
+              type="submit"
+              className={s.send}
+              disabled={loading || transcribing || recording || !draft.trim()}
+              aria-label="Send message"
+            >
+              <ArrowUp weight="bold" />
+            </button>
           </form>
 
           <small className={s.disclaimer}>Do not share passwords or card details.</small>

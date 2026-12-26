@@ -27,25 +27,33 @@ const LATIN: [RegExp, string][] = [
 ];
 
 /**
- * The language of a piece of text, and the text as it should be handed to the
- * synthesiser. Latin-script Russian comes back converted to Cyrillic: read as
- * written it is gibberish in any voice.
+ * The language of a piece of text, and cleaned text ready to be spoken aloud.
  */
 export function langOf(text: string): { lang: string; speak: string } {
+  const cleaned = text
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/[*_`#✓]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
   for (const [pattern, lang] of SCRIPTS) {
-    if (pattern.test(text)) return { lang, speak: text };
+    if (pattern.test(cleaned)) return { lang, speak: cleaned };
   }
-  if (isTranslitRussian(text)) return { lang: "ru-RU", speak: toCyrillic(text) };
+  if (isTranslitRussian(cleaned)) return { lang: "ru-RU", speak: toCyrillic(cleaned) };
 
   let best = { lang: "en-US", hits: 0 };
   for (const [pattern, lang] of LATIN) {
-    const hits = (text.match(pattern) ?? []).length;
+    const hits = (cleaned.match(pattern) ?? []).length;
     if (hits > best.hits) best = { lang, hits };
   }
-  return { lang: best.lang, speak: text };
+  return { lang: best.lang, speak: cleaned };
 }
 
 let cache: SpeechSynthesisVoice[] = [];
+let activeRun = 0;
+let activeAudio: HTMLAudioElement | null = null;
+let activeUrl: string | null = null;
+let activeAbort: AbortController | null = null;
 
 /** getVoices() is empty on first call in every browser but Safari. */
 export function warmVoices() {
@@ -57,21 +65,17 @@ export function warmVoices() {
   window.speechSynthesis.addEventListener("voiceschanged", read);
 }
 
-/**
- * macOS ships a pile of novelty voices — Zarvox, Trinoids, Bubbles — and one of
- * them being first in the list is most of why browser speech sounds like a
- * robot. Rank instead of taking the default.
- */
 const NOVELTY =
-  /albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|deranged|good news|jester|junior|organ|ralph|superstar|trinoids|whisper|wobble|zarvox|hysterical|pipe|grandma|grandpa|rocko|shelley|sandy|eddy|flo|reed|fred|kathy|princess|bruce|agnes|victoria/i;
+  /albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|good news|jester|junior|organ|ralph|superstar|trinoids|whisper|wobble|zarvox|hysterical|pipe|grandma|grandpa|rocko|shelley|sandy|eddy|flo|reed|fred|kathy|princess|bruce|agnes|victoria/i;
 
-/** Named voices that actually sound like a person, best first. */
+/** Warm, calm, natural conversational voices (prioritizing natural assistant tone). */
 const FAVOURED: Record<string, RegExp> = {
-  en: /ava|allison|samantha|serena|zoe|evan|nathan|jenny|aria|libby|natural|neural/i,
-  ru: /milena|katya|yuri|dariya|svetlana|natural|neural/i,
+  en: /daniel|evan|nathan|andrew|brian|guy|ava|samantha|allison|serena|aria|natural|neural/i,
+  ru: /dmitry|yuri|pavel|milena|svetlana|katya|dariya|google|natural|neural/i,
 };
 
 function pickVoice(lang: string) {
+  if (typeof window === "undefined" || !window.speechSynthesis) return null;
   if (!cache.length) cache = window.speechSynthesis.getVoices();
   const tag = lang.toLowerCase();
   const root = tag.slice(0, 2);
@@ -83,13 +87,11 @@ function pickVoice(lang: string) {
   const favoured = FAVOURED[root];
   const score = (v: SpeechSynthesisVoice) => {
     let n = 0;
-    if (favoured?.test(v.name)) n += 8;
-    if (/premium|enhanced|natural|neural/i.test(v.name)) n += 6;
-    // Chrome streams its Google voices from the network, and they are a clear
-    // step above anything installed locally.
+    if (/natural|neural|online/i.test(v.name)) n += 10;
+    if (/premium|enhanced/i.test(v.name)) n += 8;
+    if (favoured?.test(v.name)) n += 7;
     if (!v.localService) n += 5;
-    if (/google/i.test(v.name)) n += 4;
-    if (/microsoft/i.test(v.name)) n += 2;
+    if (/google|microsoft/i.test(v.name)) n += 4;
     if (norm(v) === tag) n += 2;
     if (v.default) n += 1;
     return n;
@@ -98,60 +100,150 @@ function pickVoice(lang: string) {
   return [...family].sort((a, b) => score(b) - score(a))[0] ?? null;
 }
 
-/**
- * Long replies get cut off mid-sentence in Chrome — a decade-old bug in its
- * synthesiser. Splitting on sentence boundaries dodges it and keeps the
- * mascot's jaw moving across the whole answer rather than the first clause.
- */
-function chunk(text: string) {
+function chunk(text: string, maxLen = 180) {
   return text
     .replace(/\s+/g, " ")
     .split(/(?<=[.!?…])\s+/)
-    .flatMap((piece) => (piece.length <= 180 ? [piece] : piece.match(/.{1,180}(\s|$)/g) ?? [piece]))
+    .flatMap((piece) => (piece.length <= maxLen ? [piece] : piece.match(new RegExp(`.{1,${maxLen}}(\\s|$)`, "g")) ?? [piece]))
     .map((piece) => piece.trim())
     .filter(Boolean);
 }
 
 export type Speaking = { onStart?: () => void; onEnd?: () => void };
 
-/** Speaks `text` aloud. Returns false when the browser has no synthesiser. */
-export function say(text: string, { onStart, onEnd }: Speaking = {}) {
-  if (typeof window === "undefined" || !window.speechSynthesis) return false;
+function cleanupAudio() {
+  if (activeAbort) {
+    activeAbort.abort();
+    activeAbort = null;
+  }
+  if (activeAudio) {
+    activeAudio.pause();
+    activeAudio.src = "";
+    activeAudio = null;
+  }
+  if (activeUrl) {
+    URL.revokeObjectURL(activeUrl);
+    activeUrl = null;
+  }
+}
 
-  const synth = window.speechSynthesis;
-  synth.cancel();
+export function hush() {
+  activeRun += 1;
+  cleanupAudio();
+  if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+}
 
-  const parts = chunk(text);
-  if (!parts.length) return false;
-
-  let started = false;
-  parts.forEach((part, index) => {
-    // per sentence, because a reply can switch language mid-answer
-    const { lang, speak } = langOf(part);
+function speakChunkBrowser(speak: string, lang: string, runId: number): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof window === "undefined" || !window.speechSynthesis || runId !== activeRun) {
+      resolve();
+      return;
+    }
     const voice = pickVoice(lang);
     const utterance = new SpeechSynthesisUtterance(speak);
     utterance.lang = lang;
     if (voice) utterance.voice = voice;
-    // Flo is a puppy, so a touch brighter and a touch quicker than neutral.
-    // Not higher: past about 1.2 the voice stops sounding young and starts
-    // sounding synthetic, which is the thing this was meant to fix.
-    utterance.rate = 1.04;
-    utterance.pitch = 1.12;
-    utterance.onstart = () => {
-      if (started) return;
-      started = true;
-      onStart?.();
-    };
-    if (index === parts.length - 1) {
-      utterance.onend = () => onEnd?.();
-      utterance.onerror = () => onEnd?.();
-    }
-    synth.speak(utterance);
+    // Calm, human conversational delivery (no synthetic high pitch).
+    utterance.rate = 0.98;
+    utterance.pitch = 1.0;
+    utterance.onend = () => resolve();
+    utterance.onerror = () => resolve();
+    window.speechSynthesis.speak(utterance);
   });
-
-  return true;
 }
 
-export function hush() {
-  if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+async function fetchNeuralChunk(speak: string, lang: string, signal: AbortSignal): Promise<Blob | null> {
+  try {
+    const res = await fetch("/api/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: speak, lang }),
+      signal,
+    });
+    if (res.status !== 200) return null;
+    const blob = await res.blob();
+    return blob.size > 0 ? blob : null;
+  } catch {
+    return null;
+  }
+}
+
+function playBlob(blob: Blob, runId: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (runId !== activeRun) {
+      resolve(false);
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    activeUrl = url;
+    activeAudio = audio;
+
+    const finish = (ok: boolean) => {
+      if (activeAudio === audio) activeAudio = null;
+      if (activeUrl === url) {
+        URL.revokeObjectURL(url);
+        activeUrl = null;
+      }
+      resolve(ok);
+    };
+
+    audio.onended = () => finish(true);
+    audio.onerror = () => finish(false);
+    void audio.play().catch(() => finish(false));
+  });
+}
+
+/**
+ * Speaks `text` aloud using studio-quality neural TTS (/api/tts) when available,
+ * seamlessly falling back to a calm, natural browser voice (rate 0.98, pitch 1.0).
+ */
+export function say(text: string, { onStart, onEnd }: Speaking = {}) {
+  if (typeof window === "undefined") return false;
+
+  hush();
+  const runId = activeRun;
+  const parts = chunk(text, 185);
+  if (!parts.length) return false;
+
+  const controller = new AbortController();
+  activeAbort = controller;
+
+  void (async () => {
+    let started = false;
+    const markStart = () => {
+      if (!started && runId === activeRun) {
+        started = true;
+        onStart?.();
+      }
+    };
+
+    try {
+      for (const part of parts) {
+        if (runId !== activeRun) return;
+        const { lang, speak } = langOf(part);
+        if (!speak) continue;
+
+        const neural = await fetchNeuralChunk(speak, lang, controller.signal);
+        if (runId !== activeRun) return;
+
+        if (neural) {
+          markStart();
+          const played = await playBlob(neural, runId);
+          if (played) continue;
+        }
+
+        if (runId !== activeRun) return;
+        markStart();
+        await speakChunkBrowser(speak, lang, runId);
+      }
+    } finally {
+      if (runId === activeRun) {
+        cleanupAudio();
+        onEnd?.();
+      }
+    }
+  })();
+
+  return true;
 }
