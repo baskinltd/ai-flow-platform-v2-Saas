@@ -353,9 +353,14 @@ export default async function Home() {
               Paste one line into any website—or use our ready-made WordPress plugin and Shopify
               integration. Nothing else on the page changes. Sign in to get the snippet with your own id.
             </p>
-            <Link href="/install" className={s.cellLink}>
-              Read the setup guide <ArrowUpRight weight="bold" />
-            </Link>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "16px", alignItems: "center", marginTop: "20px" }}>
+              <Link href="/install" className={s.cellLink} style={{ marginTop: 0 }}>
+                Install free in 60 seconds <ArrowUpRight weight="bold" />
+              </Link>
+              <a href="/downloads/ai-flow-wordpress-plugin.zip" download className={s.cellLink} style={{ marginTop: 0 }}>
+                Download WordPress plugin (.zip) <ArrowUpRight weight="bold" />
+              </a>
+            </div>
           </div>
           <CopyLine text={`<script src="${origin}/widget.js" data-company-id="your-id"></script>`} />
         </div>

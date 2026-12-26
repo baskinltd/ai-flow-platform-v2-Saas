@@ -19,6 +19,75 @@
 .panel h2 { font-size: 19px; letter-spacing: -.03em; margin: 0 0 8px; }
 .muted { margin: 0; color: var(--muted); line-height: 1.55; font-size: 14px; }
 
+.quickHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+.quickHead > div { min-width: 0; flex: 1 1 280px; }
+
+.idRow {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--surface-soft);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.idLabel { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 3px; }
+.idValue { font-family: var(--font-geist-mono), monospace; font-size: 13.5px; color: var(--text); word-break: break-all; }
+
+.posToggle {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--bg);
+  gap: 3px;
+}
+.posToggle button {
+  padding: 5px 11px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.posToggle button[data-on] {
+  background: var(--accent-grad);
+  color: var(--accent-contrast);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.previewBox {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 12px;
+}
+.previewFrame {
+  width: min(390px, 100%);
+  height: 520px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--bg);
+}
+
 .code {
   margin: 18px 0;
   padding: 16px 18px;

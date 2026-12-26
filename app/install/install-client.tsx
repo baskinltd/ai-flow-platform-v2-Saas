@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   CheckCircle,
   Copy,
   DownloadSimple,
+  Eye,
   Globe,
   ArrowClockwise,
   PaperPlaneTilt,
@@ -140,15 +142,20 @@ const GUIDES: Guide[] = [
 ];
 
 export function InstallClient({ companyId, origin }: { companyId: string; origin: string }) {
-  const [guide, setGuide] = useState(GUIDES[0]);
+  const [guide, setGuide] = useState(GUIDES[1]); // WordPress first for 1-click plugin install
+  const [position, setPosition] = useState<"right" | "left">("right");
   const [copied, setCopied] = useState(false);
+  const [copiedId, setCopiedId] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [checking, setChecking] = useState(false);
   const [install, setInstall] = useState<{ installed: boolean; hosts: string[]; lastSeen: string | null } | null>(null);
   const [helper, setHelper] = useState("");
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState("");
 
-  const snippet = `<script src="${origin}/widget.js" data-company-id="${companyId}"></script>`;
+  const isPreview = companyId === "preview";
+  const posAttr = position === "left" ? ' data-position="left"' : "";
+  const snippet = `<script src="${origin}/widget.js" data-company-id="${companyId}"${posAttr} defer></script>`;
 
   const check = useCallback(async () => {
     setChecking(true);
@@ -169,6 +176,12 @@ export function InstallClient({ companyId, origin }: { companyId: string; origin
     window.setTimeout(() => setCopied(false), 2000);
   }
 
+  async function copyCompanyId() {
+    await navigator.clipboard.writeText(companyId);
+    setCopiedId(true);
+    window.setTimeout(() => setCopiedId(false), 2000);
+  }
+
   async function sendInstructions(event: React.FormEvent) {
     event.preventDefault();
     setSending(true);
@@ -187,16 +200,75 @@ export function InstallClient({ companyId, origin }: { companyId: string; origin
   return (
     <div className={s.wrap}>
       <section className={s.panel}>
-        <h2>Your snippet</h2>
-        <p className={s.muted}>
-          This line belongs to your workspace only. Leads it captures land in your account and nobody else&apos;s.
-        </p>
+        <div className={s.quickHead}>
+          <div>
+            <h2>Install Flo in 60 seconds</h2>
+            <p className={s.muted}>
+              Free forever (50 AI replies/month, all world languages). Paste one line or upload our WordPress plugin — Flo the Dalmatian appears right on your site.
+            </p>
+          </div>
+          {isPreview && (
+            <Link href="/login?returnTo=/install" className="btn btn-sm">
+              Get your free Company ID
+            </Link>
+          )}
+        </div>
+
+        <div className={s.idRow}>
+          <div>
+            <span className={s.idLabel}>Your Company ID</span>
+            <code className={s.idValue}>{companyId}</code>
+          </div>
+          <div className={s.posToggle} role="group" aria-label="Widget corner">
+            <button
+              type="button"
+              data-on={position === "right" || undefined}
+              onClick={() => setPosition("right")}
+            >
+              Bottom right
+            </button>
+            <button
+              type="button"
+              data-on={position === "left" || undefined}
+              onClick={() => setPosition("left")}
+            >
+              Bottom left
+            </button>
+          </div>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={copyCompanyId}>
+            {copiedId ? <><CheckCircle weight="fill" /> Copied ID</> : <><Copy weight="fill" /> Copy ID</>}
+          </button>
+        </div>
 
         <pre className={s.code}><code>{snippet}</code></pre>
 
-        <button type="button" className="btn" onClick={copy}>
-          {copied ? <><CheckCircle weight="fill" /> Copied</> : <><Copy weight="fill" /> Copy the snippet</>}
-        </button>
+        <div className={s.actions}>
+          <button type="button" className="btn" onClick={copy}>
+            {copied ? <><CheckCircle weight="fill" /> Copied</> : <><Copy weight="fill" /> Copy 1-line snippet</>}
+          </button>
+          <a href="/downloads/ai-flow-wordpress-plugin.zip" download className="btn btn-ghost">
+            <DownloadSimple weight="bold" /> WordPress plugin (.zip)
+          </a>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => setPreviewOpen((v) => !v)}
+          >
+            <Eye weight="bold" /> {previewOpen ? "Hide live preview" : "Preview Flo live"}
+          </button>
+        </div>
+
+        {previewOpen && (
+          <div className={s.previewBox}>
+            <p className={s.muted}>Live preview of your Dalmatian Flo widget (voice + all world languages):</p>
+            <iframe
+              src={`/embed?company=${encodeURIComponent(companyId)}`}
+              title="AI FLOW Dalmatian Widget Preview"
+              allow="microphone; autoplay"
+              className={s.previewFrame}
+            />
+          </div>
+        )}
       </section>
 
       <section className={s.panel}>
