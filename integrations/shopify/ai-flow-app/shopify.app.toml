@@ -1,6 +1,5 @@
 # AI FLOW Shopify App configuration
-# Run `shopify app config link` to attach your Partner Dashboard client_id before deploying.
-
+client_id = "7478e179a953eb209484d1618f63be87"
 name = "AI FLOW Chat & Booking"
 application_url = "https://www.aiflow.today"
 embedded = false
