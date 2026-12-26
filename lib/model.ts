@@ -1,10 +1,13 @@
 /**
- * One way to ask a model anything, over a ladder of providers.
+ * One way to ask a model anything, over a resilient multi-provider, multi-model
+ * free-first ladder.
  *
- * The order comes from MODEL_PROVIDERS, so adding or reordering a provider is a
- * configuration change, never a code change. Each rung is tried until one
- * answers, which is why a decommissioned model or an expired key can no longer
- * leave a customer staring at silence.
+ * Each provider can supply a cascade of fallback models (e.g. multiple free
+ * Groq models with independent daily quotas + multiple OpenRouter `:free`
+ * models + optional free tiers from Gemini, Cerebras, Mistral, SambaNova, and
+ * GitHub Models). When a specific provider:model hits a 429 rate or daily
+ * limit, it enters a cooldown so the next request jumps straight to a healthy
+ * free model with zero latency wasted.
  */
 
 export type Weight = "light" | "heavy";
@@ -27,18 +30,6 @@ export type Answer = {
   unsure?: boolean;
 };
 
-/**
- * A model that cannot answer from what it was given says so with this marker
- * instead of guessing. The ladder treats that as a reason to climb, so a small
- * local model can take the easy questions and hand the rest upward.
- */
-/**
- * Reasoning that escaped into the answer.
- *
- * Tagged blocks are easy. The dangerous ones are models that think in plain
- * prose — "Okay, the user just said" reads as an answer to every check that
- * looks for markup, and goes straight to the customer.
- */
 const REASONING_OPENERS =
   /^\s*(<think>|okay,? (the|so)\b|the user (is |just |wants|asked)|let me (think|see|check)|first,? (i|let)|we need to|i need to (figure|work out|determine))/i;
 
@@ -57,6 +48,15 @@ class Escalate extends Error {
   }
 }
 
+class RateLimitError extends Error {
+  constructor(
+    message: string,
+    readonly cooldownMs: number,
+  ) {
+    super(message);
+  }
+}
+
 export class NoModelAvailable extends Error {
   constructor(public readonly tried: string[]) {
     super(`No model answered. Tried: ${tried.join(" | ")}`);
@@ -66,8 +66,6 @@ export class NoModelAvailable extends Error {
 
 /* ── routing ─────────────────────────────────────────────────────────── */
 
-// No \b around the Cyrillic stems: in JavaScript a word boundary is defined on
-// ASCII, so \bсравн never matches and every Russian question looks simple.
 const HARD_SIGNS = [
   /(сравн|разниц|почему|как именно|интеграц|подробн|отлича)/i,
   /(счёт|счет|договор|скидк|индивидуальн|под ключ|интегрир)/i,
@@ -83,21 +81,45 @@ export function weigh(text: string): Weight {
   return "light";
 }
 
-/**
- * Models reach for typographic dashes and non breaking hyphens. They look wrong
- * in a chat bubble and break wrapping on a phone, so they are cleaned on the
- * way out rather than hoped for in the prompt.
- */
 export function tidyText(text: string) {
-  // some models emit narrow no-break spaces, which break wrapping in a bubble
   text = text.replace(/[\u202f\u2009\u00a0]/g, " ");
   return text
     .replace(/[—–]/g, "-")
     .replace(/‑/g, "-")
-    .replace(/ /g, " ")
+    .replace(/ /g, " ")
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+/* ── per-model rate-limit cooldown ───────────────────────────────────── */
+
+const cooldowns = new Map<string, number>();
+
+function isCoolingDown(key: string) {
+  const until = cooldowns.get(key);
+  if (!until) return false;
+  if (Date.now() >= until) {
+    cooldowns.delete(key);
+    return false;
+  }
+  return true;
+}
+
+function markCooldown(key: string, ms: number) {
+  cooldowns.set(key, Date.now() + ms);
+}
+
+function dedupe(items: Array<string | undefined | null>): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of items) {
+    const item = (raw || "").trim();
+    if (!item || seen.has(item)) continue;
+    seen.add(item);
+    out.push(item);
+  }
+  return out;
 }
 
 /* ── providers ───────────────────────────────────────────────────────── */
@@ -105,24 +127,30 @@ export function tidyText(text: string) {
 type Provider = {
   id: string;
   ready: () => boolean;
-  models: () => { light: string; heavy: string };
+  models: () => { light: string; heavy: string; fallbacks?: string[] };
   run: (ask: Ask, model: string) => Promise<string>;
 };
 
-/** Anything that speaks the OpenAI chat shape: Groq, OpenRouter, Together, vLLM. */
+const GROQ_REASONING_MODELS = /gpt-oss|qwen3|deepseek-r1/i;
+
+/** Anything that speaks the OpenAI chat shape: Groq, OpenRouter, Gemini, Cerebras, Mistral, SambaNova, GitHub, Together. */
 function openAiCompatible(id: string, config: {
   url: string;
   key?: string;
   light?: string;
   heavy?: string;
+  fallbacks?: string[];
   timeoutMs?: number;
-  /** Some hosts rank and rate limit by the calling app, so they get named. */
   headers?: Record<string, string>;
 }): Provider {
   return {
     id,
-    ready: () => Boolean(config.key && config.heavy),
-    models: () => ({ light: config.light || config.heavy || "", heavy: config.heavy || "" }),
+    ready: () => Boolean(config.key && config.url && (config.heavy || config.light || config.fallbacks?.length)),
+    models: () => ({
+      light: config.light || config.heavy || config.fallbacks?.[0] || "",
+      heavy: config.heavy || config.light || config.fallbacks?.[0] || "",
+      fallbacks: config.fallbacks,
+    }),
     async run(ask, model) {
       const body: Record<string, unknown> = {
         model,
@@ -134,11 +162,11 @@ function openAiCompatible(id: string, config: {
         ],
       };
 
-      // Every current model reasons before answering, and each vendor turns it
-      // off with a different key. Sending Groq's to OpenRouter does nothing,
-      // which is how "Okay, the user just said..." reached a customer.
-      if (id === "openrouter") body.reasoning = { exclude: true };
-      else body.reasoning_format = "hidden";
+      if (id === "openrouter") {
+        body.reasoning = { exclude: true };
+      } else if (id === "groq" && GROQ_REASONING_MODELS.test(model)) {
+        body.reasoning_format = "hidden";
+      }
 
       const send = () =>
         fetch(config.url, {
@@ -149,28 +177,28 @@ function openAiCompatible(id: string, config: {
             ...config.headers,
           },
           body: JSON.stringify(body),
-          signal: AbortSignal.timeout(config.timeoutMs ?? 45_000),
+          signal: AbortSignal.timeout(config.timeoutMs ?? 25_000),
         });
 
-      // A rate limit is not a broken provider, it is a busy second. Walking
-      // straight past it to the next rung is how ten people at once turned
-      // into five who got nothing at all. Two short waits cover almost every
-      // per-minute cap; a customer will not sit through a third.
       let response = await send();
-      for (let attempt = 0; attempt < 2 && (response.status === 429 || response.status === 503); attempt += 1) {
-        const wait = 600 * (attempt + 1) + Math.floor(Math.random() * 400);
-        await new Promise((wake) => setTimeout(wake, wait));
+      // Only wait briefly on transient 503; on 429 move immediately to next free model/provider.
+      if (response.status === 503) {
+        await new Promise((wake) => setTimeout(wake, 700));
         response = await send();
       }
 
       const payload = await response.json().catch(() => null);
+      if (response.status === 429) {
+        const msg = String(payload?.error?.message ?? `${id} 429`);
+        const isDaily = /per day|daily|quota|rpd|tpd/i.test(msg);
+        throw new RateLimitError(msg, isDaily ? 10 * 60_000 : 60_000);
+      }
       if (!response.ok) throw new Error(payload?.error?.message ?? `${id} ${response.status}`);
 
       const choice = payload?.choices?.[0];
       const text = choice?.message?.content;
       if (!text || !text.trim()) throw new Error(`${id} returned an empty answer`);
       if (leaksReasoning(text)) throw new Error(`${id} leaked its reasoning`);
-      // cut off mid-thought: whatever is there is not an answer
       if (choice?.finish_reason === "length" && text.length < 40) {
         throw new Error(`${id} ran out of room before answering`);
       }
@@ -202,10 +230,13 @@ const anthropic: Provider = {
         system: ask.system,
         messages: [{ role: "user", content: ask.user }],
       }),
-      signal: AbortSignal.timeout(60_000),
+      signal: AbortSignal.timeout(45_000),
     });
 
     const payload = await response.json().catch(() => null);
+    if (response.status === 429) {
+      throw new RateLimitError(payload?.error?.message ?? "anthropic 429", 60_000);
+    }
     if (!response.ok) throw new Error(payload?.error?.message ?? `anthropic ${response.status}`);
     const text = (payload?.content ?? [])
       .filter((block: { type: string }) => block.type === "text")
@@ -222,7 +253,7 @@ let localModelCache: { at: number; name: string | null } | null = null;
 async function firstLocalModel(): Promise<string | null> {
   if (localModelCache && Date.now() - localModelCache.at < 30_000) return localModelCache.name;
   try {
-    const response = await fetch(`${OLLAMA_URL}/api/tags`, { signal: AbortSignal.timeout(4_000) });
+    const response = await fetch(`${OLLAMA_URL}/api/tags`, { signal: AbortSignal.timeout(2_500) });
     const payload = response.ok ? ((await response.json()) as { models?: { name: string }[] }) : null;
     const name = payload?.models?.[0]?.name ?? null;
     localModelCache = { at: Date.now(), name };
@@ -235,7 +266,7 @@ async function firstLocalModel(): Promise<string | null> {
 
 const ollama: Provider = {
   id: "ollama",
-  ready: () => true, // decided by whether a model is actually pulled
+  ready: () => Boolean(process.env.OLLAMA_URL || process.env.OLLAMA_MODEL),
   models: () => {
     const name = process.env.OLLAMA_MODEL || "";
     return { light: name, heavy: name };
@@ -256,8 +287,7 @@ const ollama: Provider = {
           { role: "user", content: ask.user },
         ],
       }),
-      // a model on a laptop is slower than a datacentre
-      signal: AbortSignal.timeout(180_000),
+      signal: AbortSignal.timeout(120_000),
     });
 
     const payload = await response.json().catch(() => null);
@@ -270,22 +300,77 @@ const ollama: Provider = {
 
 function registry(): Record<string, Provider> {
   return {
+    // Groq free tier grants separate daily quotas per model (1,000 to 14,400 RPD each).
     groq: openAiCompatible("groq", {
       url: "https://api.groq.com/openai/v1/chat/completions",
       key: process.env.GROQ_API_KEY,
-      light: process.env.GROQ_LIGHT_MODEL || "openai/gpt-oss-20b",
+      light: process.env.GROQ_LIGHT_MODEL || "llama-3.3-70b-versatile",
       heavy: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
+      fallbacks: [
+        "llama-3.3-70b-versatile",
+        "llama-3.1-8b-instant",
+        "meta-llama/llama-4-scout-17b-16e-instruct",
+        "openai/gpt-oss-20b",
+        "qwen/qwen3-32b",
+      ],
     }),
+    // OpenRouter free models pool ($0). Never falls back to a paid model automatically.
     openrouter: openAiCompatible("openrouter", {
       url: "https://openrouter.ai/api/v1/chat/completions",
       key: process.env.OPENROUTER_API_KEY,
-      // Both defaults cost nothing. Naming a paid model here is a deliberate act.
-      light: process.env.OPENROUTER_LIGHT_MODEL || "openai/gpt-oss-20b:free",
-      heavy: process.env.OPENROUTER_MODEL || "nvidia/nemotron-3-super-120b-a12b:free",
+      light: process.env.OPENROUTER_LIGHT_MODEL || "google/gemma-4-26b-a4b-it:free",
+      heavy: process.env.OPENROUTER_MODEL || "meta-llama/llama-3.3-70b-instruct:free",
+      fallbacks: [
+        "openrouter/free",
+        "google/gemma-4-26b-a4b-it:free",
+        "meta-llama/llama-3.3-70b-instruct:free",
+        "mistralai/mistral-small-3.1-24b-instruct:free",
+        "openai/gpt-oss-20b:free",
+      ],
       headers: {
-        "HTTP-Referer": process.env.PUBLIC_SITE_URL || "https://ai-flow.local",
+        "HTTP-Referer": process.env.PUBLIC_SITE_URL || "https://www.aiflow.today",
         "X-Title": "AI FLOW",
       },
+    }),
+    // Google AI Studio free tier (OpenAI-compatible endpoint).
+    gemini: openAiCompatible("gemini", {
+      url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+      key: process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY,
+      light: process.env.GEMINI_LIGHT_MODEL || "gemini-2.5-flash-lite",
+      heavy: process.env.GEMINI_MODEL || "gemini-2.5-flash",
+      fallbacks: ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash"],
+    }),
+    // Cerebras Cloud free tier (up to 14,400 RPD on Llama 3.1/3.3).
+    cerebras: openAiCompatible("cerebras", {
+      url: "https://api.cerebras.ai/v1/chat/completions",
+      key: process.env.CEREBRAS_API_KEY,
+      light: process.env.CEREBRAS_LIGHT_MODEL || "llama3.1-8b",
+      heavy: process.env.CEREBRAS_MODEL || "llama-3.3-70b",
+      fallbacks: ["llama-3.3-70b", "llama3.1-8b"],
+    }),
+    // Mistral La Plateforme free Experiment tier.
+    mistral: openAiCompatible("mistral", {
+      url: "https://api.mistral.ai/v1/chat/completions",
+      key: process.env.MISTRAL_API_KEY,
+      light: process.env.MISTRAL_LIGHT_MODEL || "mistral-small-latest",
+      heavy: process.env.MISTRAL_MODEL || "mistral-small-latest",
+      fallbacks: ["mistral-small-latest", "open-mistral-nemo"],
+    }),
+    // SambaNova Cloud free tier.
+    sambanova: openAiCompatible("sambanova", {
+      url: "https://api.sambanova.ai/v1/chat/completions",
+      key: process.env.SAMBANOVA_API_KEY,
+      light: process.env.SAMBANOVA_LIGHT_MODEL || "Meta-Llama-3.1-8B-Instruct",
+      heavy: process.env.SAMBANOVA_MODEL || "Meta-Llama-3.3-70B-Instruct",
+      fallbacks: ["Meta-Llama-3.3-70B-Instruct", "Meta-Llama-3.1-8B-Instruct"],
+    }),
+    // GitHub Models free tier (uses a GitHub PAT with models:read).
+    github: openAiCompatible("github", {
+      url: "https://models.inference.ai.azure.com/chat/completions",
+      key: process.env.GITHUB_MODELS_TOKEN,
+      light: process.env.GITHUB_LIGHT_MODEL || "gpt-4o-mini",
+      heavy: process.env.GITHUB_MODEL || "gpt-4o-mini",
+      fallbacks: ["gpt-4o-mini", "Llama-3.3-70B-Instruct"],
     }),
     together: openAiCompatible("together", {
       url: "https://api.together.xyz/v1/chat/completions",
@@ -304,13 +389,16 @@ function registry(): Record<string, Provider> {
   };
 }
 
+const FREE_BACKUP_PROVIDERS = ["groq", "openrouter", "gemini", "cerebras", "mistral", "sambanova", "github"];
+
 function order(): string[] {
-  const configured = (process.env.MODEL_PROVIDERS || "groq,ollama")
+  const configured = (process.env.MODEL_PROVIDERS || "groq,openrouter,gemini,cerebras,mistral,sambanova,github")
     .split(",")
     .map((entry) => entry.trim().toLowerCase())
     .filter(Boolean);
   const known = registry();
-  return configured.filter((id) => id in known);
+  // Always append any other configured free backup provider even if MODEL_PROVIDERS only lists groq,openrouter.
+  return dedupe([...configured, ...FREE_BACKUP_PROVIDERS]).filter((id) => id in known);
 }
 
 export async function ask(request: Ask): Promise<Answer> {
@@ -319,8 +407,6 @@ export async function ask(request: Ask): Promise<Answer> {
   const tried: string[] = [];
   const unsureFrom: string[] = [];
 
-  // Providers listed here only get the easy questions. Anything involved skips
-  // straight past them, so a small model never fumbles a comparison.
   const lightOnly = (process.env.MODEL_LIGHT_ONLY || "")
     .split(",")
     .map((entry) => entry.trim().toLowerCase())
@@ -336,24 +422,41 @@ export async function ask(request: Ask): Promise<Answer> {
       tried.push(`${id}: skipped, heavy question`);
       continue;
     }
-    const model = provider.models()[weight] || provider.models().heavy;
-    try {
-      const text = await provider.run(request, model);
-      if (text.includes(UNSURE)) throw new Escalate(id);
-      return { text, via: id, model: model || "auto", weight };
-    } catch (error) {
-      if (error instanceof Escalate) {
-        tried.push(`${id}: unsure, escalated`);
-        unsureFrom.push(id);
+
+    const spec = provider.models();
+    const candidates = dedupe([
+      weight === "light" ? spec.light : spec.heavy,
+      weight === "light" ? spec.heavy : spec.light,
+      ...(spec.fallbacks ?? []),
+    ]);
+
+    for (const model of candidates) {
+      const slot = `${id}:${model}`;
+      if (isCoolingDown(slot)) {
+        tried.push(`${slot}: cooling down`);
         continue;
       }
-      tried.push(`${id}: ${error instanceof Error ? error.message.slice(0, 90) : "failed"}`);
+      try {
+        const text = await provider.run(request, model);
+        if (text.includes(UNSURE)) throw new Escalate(slot);
+        return { text, via: id, model: model || "auto", weight };
+      } catch (error) {
+        if (error instanceof Escalate) {
+          tried.push(`${slot}: unsure, escalated`);
+          unsureFrom.push(id);
+          // Escalate to the next provider rather than retrying smaller siblings on the same provider.
+          break;
+        }
+        if (error instanceof RateLimitError) {
+          markCooldown(slot, error.cooldownMs);
+          tried.push(`${slot}: rate limited (${Math.round(error.cooldownMs / 1000)}s cooldown)`);
+          continue;
+        }
+        tried.push(`${slot}: ${error instanceof Error ? error.message.slice(0, 90) : "failed"}`);
+      }
     }
   }
 
-  // Everyone answering "I do not know" is not a breakdown. It means the question
-  // genuinely needs a person, and the caller should say so rather than show an
-  // error to a customer who did nothing wrong.
   if (unsureFrom.length) {
     return {
       text: "",
