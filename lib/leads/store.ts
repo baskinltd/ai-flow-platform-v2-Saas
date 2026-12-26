@@ -13,7 +13,9 @@ export type Lead = {
   email: string;
   phone: string;
   source: Source;
+  topic?: string;
   message: string;
+  history?: string;
   status: LeadStatus;
   createdAt: string;
 };
@@ -68,12 +70,39 @@ export function detectContact(text: string) {
   return { email, phone, found: Boolean(email || phone) };
 }
 
+const NAME_PATTERNS = [
+  /(?:my name is|i am|i'm|this is|call me)\s+([A-Za-zА-Яа-яЁёІіЇїЄє\u0590-\u05ff'-]{2,28}(?:\s+[A-Za-zА-Яа-яЁёІіЇїЄє\u0590-\u05ff'-]{2,28})?)/i,
+  /(?:меня зовут|я\s+[-—]?\s*|имя[:\s]+)\s*([А-Яа-яЁёA-Za-z'-]{2,28}(?:\s+[А-Яа-яЁёA-Za-z'-]{2,28})?)/i,
+];
+
+const NOT_A_NAME = /^(yes|no|ok|okay|hi|hello|hey|thanks|thank you|english|russian|book|booking|appointment|pay|payment|stripe|today|tomorrow|да|нет|ок|привет|здравствуйте|спасибо|запись|прием|приём|оплата|завтра|сегодня)$/i;
+
+export function detectName(text: string, askedForName = false): string {
+  const clean = text.replace(EMAIL, "").replace(PHONE, "").replace(/[^\p{L}\s'-]/gu, " ").replace(/\s+/g, " ").trim();
+  for (const re of NAME_PATTERNS) {
+    const m = text.match(re);
+    if (m?.[1]) {
+      const candidate = m[1].trim().replace(/[.,!?]+$/, "");
+      if (candidate.length >= 2 && !NOT_A_NAME.test(candidate)) return candidate.slice(0, 80);
+    }
+  }
+  if (askedForName && clean.length >= 2 && clean.length <= 40) {
+    const words = clean.split(/\s+/).filter(Boolean);
+    if (words.length >= 1 && words.length <= 2 && words.every((w) => !NOT_A_NAME.test(w))) {
+      return words.map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
+    }
+  }
+  return "";
+}
+
 /** Same person, same conversation: update rather than pile up duplicates. */
 export function captureLead(input: {
   companyId: string;
   email?: string;
   phone?: string;
   name?: string;
+  topic?: string;
+  history?: string;
   message: string;
   source: Source;
 }) {
@@ -87,8 +116,12 @@ export function captureLead(input: {
   );
 
   if (match) {
-    match.message = `${match.message}\n${input.message}`.slice(-2000);
-    if (input.name && !match.name) match.name = input.name;
+    if (input.message && !match.message.includes(input.message)) {
+      match.message = `${match.message}\n${input.message}`.slice(-2000);
+    }
+    if (input.name && (!match.name || match.name.startsWith("+"))) match.name = input.name.slice(0, 120);
+    if (input.topic) match.topic = input.topic.slice(0, 300);
+    if (input.history) match.history = input.history.slice(-4000);
     if (input.email && !match.email) match.email = input.email;
     if (input.phone && !match.phone) match.phone = input.phone;
     await writeAll(all);
@@ -102,7 +135,9 @@ export function captureLead(input: {
     email: input.email?.slice(0, 254) ?? "",
     phone: input.phone?.slice(0, 40) ?? "",
     source: input.source,
+    ...(input.topic ? { topic: input.topic.slice(0, 300) } : {}),
     message: input.message.slice(0, 2000),
+    ...(input.history ? { history: input.history.slice(-4000) } : {}),
     status: "new",
     createdAt: new Date().toISOString(),
   };

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowClockwise, DownloadSimple, EnvelopeSimple, Phone } from "@phosphor-icons/react";
+import { ArrowClockwise, ChatText, DownloadSimple, EnvelopeSimple, Phone } from "@phosphor-icons/react";
 import s from "./leads.module.css";
 
 type Lead = {
@@ -10,7 +10,9 @@ type Lead = {
   email: string;
   phone: string;
   source: string;
+  topic?: string;
   message: string;
+  history?: string;
   status: "new" | "in_progress" | "converted" | "lost";
   createdAt: string;
 };
@@ -30,9 +32,10 @@ export function LeadsClient({ canEdit }: { canEdit: boolean }) {
   const [loading, setLoading] = useState(true);
   const [callingId, setCallingId] = useState<string | null>(null);
   const [callNotice, setCallNotice] = useState("");
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const response = await fetch("/api/leads");
+    const response = await fetch("/api/leads", { cache: "no-store" });
     if (!response.ok) return setLoading(false);
     const data = await response.json();
     setLeads(data.leads);
@@ -68,6 +71,8 @@ export function LeadsClient({ canEdit }: { canEdit: boolean }) {
           leadId: lead.id,
           phone: lead.phone,
           name: lead.name || undefined,
+          reason: lead.topic || lead.message || undefined,
+          context: lead.history || lead.message || undefined,
         }),
       });
       const data = (await response.json().catch(() => ({}))) as { error?: string };
@@ -98,7 +103,7 @@ export function LeadsClient({ canEdit }: { canEdit: boolean }) {
             </button>
           ))}
         </div>
-        <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+        <div className={s.barRight}>
           <a href="/api/leads?format=csv" download className="btn btn-ghost btn-sm">
             <DownloadSimple size={15} weight="bold" /> Excel (.csv)
           </a>
@@ -108,68 +113,128 @@ export function LeadsClient({ canEdit }: { canEdit: boolean }) {
         </div>
       </div>
 
-      {callNotice && <p className={s.muted} style={{ margin: "0 0 10px" }}>{callNotice}</p>}
+      {callNotice && <p className={s.notice}>{callNotice}</p>}
 
       {loading ? (
         <p className={s.muted}>Loading…</p>
       ) : shown.length === 0 ? (
         <div className={s.empty}>
           <p>
-            No leads here yet. The moment a visitor leaves an email or a phone number in the chat,
-            it lands on this screen by itself.
+            No leads here yet. The moment a visitor leaves a name, phone number, or email in the chat,
+            they land in this CRM table with their topic and full conversation history.
           </p>
         </div>
       ) : (
-        <ul className={s.list}>
-          {shown.map((lead) => (
-            <li key={lead.id} data-status={lead.status}>
-              <div className={s.who}>
-                <b>{lead.name || lead.email || lead.phone}</b>
-                <div className={s.contacts}>
-                  {lead.email && (
-                    <a href={`mailto:${lead.email}`}><EnvelopeSimple size={15} /> {lead.email}</a>
-                  )}
-                  {lead.phone && (
-                    <>
-                      <a href={`tel:${lead.phone.replace(/\s/g, "")}`} className="btn btn-sm" style={{ padding: "5px 12px", fontSize: "12.5px" }}>
-                        <Phone size={14} weight="fill" /> Call {lead.phone}
-                      </a>
-                      {canEdit && (
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm"
-                          style={{ padding: "5px 10px", fontSize: "12.5px" }}
-                          disabled={callingId === lead.id}
-                          onClick={() => void queueAiCall(lead)}
-                        >
-                          {callingId === lead.id ? "Queuing…" : "Queue AI Call"}
-                        </button>
-                      )}
-                    </>
-                  )}
-                </div>
-                {lead.message && <p className={s.message}>{lead.message}</p>}
-              </div>
+        <div className={s.tableWrap}>
+          <table className={s.table}>
+            <thead>
+              <tr>
+                <th>Client</th>
+                <th>Phone &amp; Email</th>
+                <th>Service / Topic &amp; History</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((lead) => {
+                const displayName = lead.name || "Website visitor";
+                const topicText = lead.topic || lead.message || "Requested contact";
+                const hasHistory = Boolean(lead.history && lead.history.trim().length > 0);
+                const isOpen = expandedId === lead.id;
 
-              <div className={s.meta}>
-                <span className={s.source}>{lead.source}</span>
-                <time className="num" dateTime={lead.createdAt}>
-                  {new Date(lead.createdAt).toLocaleString()}
-                </time>
-                <select
-                  value={lead.status}
-                  onChange={(event) => move(lead.id, event.target.value as Lead["status"])}
-                  disabled={!canEdit}
-                  aria-label="Lead status"
-                >
-                  {STATUSES.map((status) => (
-                    <option key={status} value={status}>{LABEL[status]}</option>
-                  ))}
-                </select>
-              </div>
-            </li>
-          ))}
-        </ul>
+                return (
+                  <tr key={lead.id} data-status={lead.status}>
+                    <td>
+                      <div className={s.clientCell}>
+                        <span className={s.avatar}>{(lead.name || lead.phone || "?").replace(/^\+/, "").slice(0, 1).toUpperCase()}</span>
+                        <div>
+                          <b>{displayName}</b>
+                          <div className={s.subMeta}>
+                            <span className={s.source}>{lead.source}</span>
+                            <time className="num" dateTime={lead.createdAt}>
+                              {new Date(lead.createdAt).toLocaleString()}
+                            </time>
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+
+                    <td>
+                      <div className={s.contactCell}>
+                        {lead.phone ? (
+                          <a href={`tel:${lead.phone.replace(/\s/g, "")}`} className={s.phoneLink}>
+                            <Phone size={14} weight="fill" /> {lead.phone}
+                          </a>
+                        ) : (
+                          <span className={s.muted}>—</span>
+                        )}
+                        {lead.email && (
+                          <a href={`mailto:${lead.email}`} className={s.emailLink}>
+                            <EnvelopeSimple size={14} /> {lead.email}
+                          </a>
+                        )}
+                      </div>
+                    </td>
+
+                    <td>
+                      <div className={s.topicCell}>
+                        <p className={s.topicText}>{topicText}</p>
+                        {hasHistory && (
+                          <button
+                            type="button"
+                            className={s.historyToggle}
+                            onClick={() => setExpandedId(isOpen ? null : lead.id)}
+                          >
+                            <ChatText size={13} weight="bold" />
+                            {isOpen ? "Hide chat history" : "View chat history"}
+                          </button>
+                        )}
+                        {isOpen && lead.history && (
+                          <pre className={s.historyBox}>{lead.history}</pre>
+                        )}
+                      </div>
+                    </td>
+
+                    <td>
+                      <select
+                        className={s.statusSelect}
+                        value={lead.status}
+                        disabled={!canEdit}
+                        onChange={(event) => move(lead.id, event.target.value as Lead["status"])}
+                        aria-label={`Status for ${displayName}`}
+                      >
+                        {STATUSES.map((status) => (
+                          <option key={status} value={status}>{LABEL[status]}</option>
+                        ))}
+                      </select>
+                    </td>
+
+                    <td>
+                      <div className={s.actionCell}>
+                        {lead.phone && (
+                          <a href={`tel:${lead.phone.replace(/\s/g, "")}`} className="btn btn-sm">
+                            <Phone size={14} weight="fill" /> Call
+                          </a>
+                        )}
+                        {lead.phone && canEdit && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            disabled={callingId === lead.id}
+                            onClick={() => void queueAiCall(lead)}
+                          >
+                            {callingId === lead.id ? "Queuing…" : "AI Call"}
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

@@ -22,16 +22,17 @@ export async function GET(request: Request) {
 
   const url = new URL(request.url);
   if (url.searchParams.get("format") === "csv") {
-    const header = ["Date", "Name", "Phone", "Email", "Source", "Status", "Interested In / Message"];
+    const header = ["Date", "Client Name", "Phone", "Email", "Topic / Service", "Source", "Status", "Notes / Chat History"];
     const rows = leads.map((lead) =>
       [
         csvCell(lead.createdAt),
         csvCell(lead.name),
         csvCell(lead.phone),
         csvCell(lead.email),
+        csvCell(lead.topic || lead.message),
         csvCell(lead.source),
         csvCell(lead.status),
-        csvCell(lead.message),
+        csvCell(lead.history || lead.message),
       ].join(","),
     );
     // UTF-8 BOM ensures Microsoft Excel opens Cyrillic/Hebrew/world scripts cleanly.

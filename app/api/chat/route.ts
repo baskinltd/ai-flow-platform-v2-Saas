@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { captureLead, detectContact } from "@/lib/leads/store";
+import { captureLead, detectContact, detectName } from "@/lib/leads/store";
 import { appendTurn, recentTurns } from "@/lib/conversations/store";
 import { getSettings } from "@/lib/settings/store";
 import { ask, weigh, tidyText, ESCALATION_RULE, UNSURE, NoModelAvailable } from "@/lib/model";
@@ -219,6 +219,44 @@ export async function POST(request: Request) {
       }),
       { email: contact.email, phone: contact.phone, found: contact.found },
     );
+
+  // Extract the customer's name, visit topic/service, and readable chat transcript
+  // so CRM /leads always shows WHO the client is and WHAT they want (never a bare phone number).
+  let detectedCustomerName = "";
+  for (let i = 0; i < history.length; i++) {
+    const t = history[i];
+    if (t.role !== "customer") continue;
+    const prevAgent = i > 0 && history[i - 1].role === "agent" ? history[i - 1].text : "";
+    const askedName = /name|зовут|имя|как к вам/i.test(prevAgent);
+    const n = detectName(t.text, askedName);
+    if (n) detectedCustomerName = n;
+  }
+  const topicParts = history
+    .filter((t) => t.role === "customer")
+    .map((t) => t.text.trim())
+    .filter((txt) => {
+      const stripped = txt.replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "").replace(/\+?\d[\d\s().-]{7,}\d/g, "").trim();
+      return stripped.length >= 3 && !/^(hi|hello|hey|привет|здравствуйте|да|нет|ok|okay|yes|no)$/i.test(stripped);
+    });
+  const visitTopic = [...new Set(topicParts)].slice(0, 4).join(" · ").slice(0, 280);
+  const fullTranscript = history
+    .filter((t) => t.text !== "[contact captured]")
+    .map((t) => `${t.role === "customer" ? "Client" : "Flo"}: ${t.text}`)
+    .join("\n")
+    .slice(-3500);
+
+  if (known.found) {
+    await captureLead({
+      companyId,
+      email: known.email || undefined,
+      phone: known.phone || undefined,
+      name: detectedCustomerName || undefined,
+      topic: visitTopic || undefined,
+      history: fullTranscript || undefined,
+      message: visitTopic || message,
+      source: "website",
+    }).catch(() => null);
+  }
   const earlier = history.slice(0, -1);
   const askedAlready = earlier.some(
     (turn) => turn.role === "agent" && /phone|email|reach you|телефон|почт|связ/i.test(turn.text),
@@ -279,7 +317,7 @@ export async function POST(request: Request) {
           "",
           "Offer two or three of these when someone wants to book. Never invent a different time and NEVER print raw ISO timestamps like 2026-12-28T09:00:00.000Z.",
           "If the customer asks for a date or time that is NOT in the list above (including a past date or an unavailable hour), NEVER output UNSURE or give up — politely explain that date/time is not open and immediately offer the 3 closest real slots from the numbered list above.",
-          "Before confirming ANY appointment, you MUST collect BOTH the customer's NAME AND their PHONE NUMBER (email is a nice bonus, but name + phone number are strictly required). If either name or phone number is still missing, ask politely for both in one short sentence and do NOT output [[BOOK:n]] yet.",
+          "Before confirming ANY appointment, you MUST collect BOTH the customer's NAME AND their PHONE NUMBER — and briefly ask what service, package, or reason the appointment is for if they haven't mentioned it yet (email is a nice bonus, but name + phone number are strictly required). If either name or phone number is still missing, ask politely in one short sentence and do NOT output [[BOOK:n]] yet.",
           "Once the customer has picked a time slot AND provided BOTH their name AND their phone number,",
           requiresPaymentForBooking
             ? "explain clearly that their chosen slot is temporarily held for 15 minutes and will only be confirmed once payment is completed, then finish with [[BOOK:n]] so our system holds the slot and attaches the Stripe payment button automatically."
@@ -320,11 +358,12 @@ export async function POST(request: Request) {
     const chosen = marked && known.phone ? slots[Number(marked[1]) - 1] : undefined;
     if (chosen) {
       const customerLabel = [
-        message.length <= 60 && !detectContact(message).found ? message : "",
+        detectedCustomerName || (message.length <= 60 && !detectContact(message).found ? message : ""),
         known.phone,
       ]
         .filter(Boolean)
         .join(" · ");
+      const bookingService = visitTopic ? visitTopic.slice(0, 100) : undefined;
       if (requiresPaymentForBooking) {
         heldPayment = await holdBookingForPayment({
           settings,
@@ -332,6 +371,7 @@ export async function POST(request: Request) {
           origin: publicUrl("/", request).origin,
           customerEmail: known.email || undefined,
           customerName: customerLabel || known.phone || undefined,
+          service: bookingService,
           fallbackPayUrl: allowedPayUrls[0],
         }).catch(() => null);
       } else {
@@ -340,6 +380,19 @@ export async function POST(request: Request) {
           startsAt: chosen.startsAt,
           customerEmail: known.email || undefined,
           customerName: customerLabel || known.phone || undefined,
+          service: bookingService,
+        }).catch(() => null);
+      }
+      if ((booked || heldPayment) && known.found) {
+        await captureLead({
+          companyId,
+          email: known.email || undefined,
+          phone: known.phone || undefined,
+          name: detectedCustomerName || undefined,
+          topic: `${visitTopic ? `${visitTopic} · ` : ""}Booked: ${chosen.label}`.slice(0, 280),
+          history: fullTranscript || undefined,
+          message: `Appointment booked: ${chosen.label}`,
+          source: "website",
         }).catch(() => null);
       }
     }
