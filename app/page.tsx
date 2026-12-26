@@ -23,33 +23,44 @@ import s from "./landing.module.css";
 
 const plans = [
   {
+    name: "Free Dalmatian",
+    price: "$0",
+    description: "Install Flo free on WordPress, Shopify, or any site. Upgrade only when you grow.",
+    features: [
+      "50 AI replies / month free forever",
+      "All world languages + voice input",
+      "Automatic lead capture",
+      "Powered by AI FLOW badge",
+    ],
+    ctaLabel: "Start free",
+    ctaHref: "/login",
+  },
+  {
     name: "Website Agent",
     price: "$39",
-    description: "For a business that needs a helpful AI agent on its website.",
-    features: ["Website chat", "Lead capture", "Calendar booking"],
+    description: "Remove limits and branding — unlock Flo's studio neural voice and calendar booking.",
+    features: [
+      "2,000 AI replies / month",
+      "No Powered by AI FLOW badge",
+      "Studio neural voice + voice chat",
+      "Calendar booking & lead capture",
+    ],
+    featured: true,
+    ctaLabel: "Start & upgrade",
+    ctaHref: "/login",
   },
   {
     name: "Connected Sales",
     price: "$99",
-    description: "For teams handling leads across the website and social channels.",
+    description: "For teams handling leads across the website, social channels, and content factory.",
     features: [
+      "12,000 AI replies / month",
       "Everything in Website Agent",
-      "Facebook Messenger replies",
-      "Shared lead workspace",
-      "Instagram and WhatsApp once verified",
+      "Messenger, Instagram & WhatsApp",
+      "AI content factory (60 posts/mo)",
     ],
-    featured: true,
-  },
-  {
-    name: "Growth Partner",
-    price: "Custom",
-    description: "For businesses that want AI FLOW working the funnel with them.",
-    features: [
-      "Everything in Connected Sales",
-      "Follow up automation",
-      "Funnel and script tuning",
-      "A share of what the agent closes",
-    ],
+    ctaLabel: "Request demo",
+    ctaHref: "#demo",
   },
 ];
 
@@ -371,7 +382,7 @@ export default async function Home() {
                   <li key={feature}><Check weight="bold" size={17} />{feature}</li>
                 ))}
               </ul>
-              <Link href="#demo" className={plan.featured ? "btn" : "btn btn-ghost"}>Request demo</Link>
+              <Link href={plan.ctaHref} className={plan.featured ? "btn" : "btn btn-ghost"}>{plan.ctaLabel}</Link>
             </article>
           ))}
         </div>

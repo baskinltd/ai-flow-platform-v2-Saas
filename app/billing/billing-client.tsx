@@ -7,14 +7,23 @@ import s from "./billing.module.css";
 
 type Plan = {
   id: string; name: string; priceCents: number | null; blurb: string;
-  includes: string[]; limits: { conversations: number | null; posts: number | null }; featured?: boolean;
+  includes: string[]; limits: { replies?: number | null; conversations: number | null; posts: number | null }; featured?: boolean;
 };
 
 type Data = {
   plans: Plan[];
   current: string | null;
   paymentsReady: boolean;
-  usage: { month: string; conversations: number; leads: number; postsPublished: number; bookingsPaid: number };
+  usage: {
+    month: string;
+    repliesUsed?: number;
+    repliesLimit?: number;
+    limitReached?: boolean;
+    conversations: number;
+    leads: number;
+    postsPublished: number;
+    bookingsPaid: number;
+  };
 };
 
 export function BillingClient() {
@@ -69,10 +78,16 @@ export function BillingClient() {
   }
 
   const usage = [
-    { label: "Conversations", value: data.usage.conversations },
-    { label: "Leads captured", value: data.usage.leads },
-    { label: "Posts published", value: data.usage.postsPublished },
-    { label: "Paid bookings", value: data.usage.bookingsPaid },
+    {
+      label: "AI replies",
+      value:
+        typeof data.usage.repliesUsed === "number" && typeof data.usage.repliesLimit === "number"
+          ? `${data.usage.repliesUsed} / ${data.usage.repliesLimit}`
+          : String(data.usage.conversations),
+    },
+    { label: "Conversations", value: String(data.usage.conversations) },
+    { label: "Leads captured", value: String(data.usage.leads) },
+    { label: "Posts published", value: String(data.usage.postsPublished) },
   ];
 
   async function startCheckout(planId: string) {
@@ -110,6 +125,13 @@ export function BillingClient() {
         </div>
       </section>
 
+      {data.usage.limitReached && (
+        <p className={s.warn}>
+          <WarningCircle size={18} weight="fill" />
+          You have reached your monthly AI reply limit ({data.usage.repliesUsed}/{data.usage.repliesLimit}). Upgrade below to keep Flo answering customers 24/7 and remove branding.
+        </p>
+      )}
+
       {!data.paymentsReady && (
         <p className={s.warn}>
           <WarningCircle size={18} weight="fill" />
@@ -135,10 +157,23 @@ export function BillingClient() {
             <button
               type="button"
               className={plan.featured ? "btn" : "btn btn-ghost"}
-              disabled={!data.paymentsReady || data.current === plan.id || openingPlan !== null}
+              disabled={
+                plan.priceCents === 0 ||
+                !data.paymentsReady ||
+                data.current === plan.id ||
+                openingPlan !== null
+              }
               onClick={() => startCheckout(plan.id)}
             >
-              {data.current === plan.id ? "Current plan" : openingPlan === plan.id ? "Opening Stripe…" : data.paymentsReady ? "Choose" : "Payments off"}
+              {data.current === plan.id
+                ? "Current plan"
+                : plan.priceCents === 0
+                  ? "Included free"
+                  : openingPlan === plan.id
+                    ? "Opening Stripe…"
+                    : data.paymentsReady
+                      ? "Upgrade"
+                      : "Payments off"}
             </button>
           </section>
         ))}

@@ -10,7 +10,9 @@ export async function POST(request: Request) {
 
   const body = await request.json().catch(() => null) as { planId?: string } | null;
   const plan = body?.planId ? billingPlan(body.planId) : null;
-  if (!plan) return NextResponse.json({ error: "Choose an available plan." }, { status: 400 });
+  if (!plan || plan.priceCents <= 0) {
+    return NextResponse.json({ error: "Choose a paid plan to upgrade." }, { status: 400 });
+  }
 
   try {
     const origin = publicUrl("/", request).origin;

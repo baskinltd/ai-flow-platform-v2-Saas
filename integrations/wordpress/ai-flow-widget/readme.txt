@@ -8,19 +8,24 @@ Stable tag: 1.0.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Add your AI FLOW 24/7 sales, lead capture, and appointment booking assistant to any WordPress site without editing theme files.
+Add your free AI FLOW 24/7 talking Dalmatian assistant (Flo) for sales, lead capture, and booking in every world language — no theme edits.
 
 == Description ==
 
-AI FLOW puts an AI sales and support agent on your WordPress website that answers customer questions in seconds, captures leads automatically, and books appointments against your real opening hours — day and night, in any language.
+AI FLOW puts **Flo**, an interactive talking Dalmatian AI sales and support assistant, on your WordPress website that answers customer questions in seconds, understands voice and text in **every language in the world**, captures leads automatically, and books appointments against your real opening hours.
+
+**Free Forever Plan Included:**
+
+* **Free Dalmatian ($0/month):** 50 AI replies/month free forever, no credit card required, all world languages, lead capture, and a subtle "Powered by AI FLOW" link inside the widget.
+* **Paid Upgrades ($39/month & $99/month):** Up to 12,000 AI replies/month, removes the "Powered by AI FLOW" badge, unlocks Flo's studio neural voice, calendar booking, WhatsApp/Instagram/Facebook Messenger, and the AI content factory.
 
 **Features:**
 
 * **Zero theme edits:** Survives theme switches and updates cleanly.
 * **Fast & lightweight:** Loads asynchronously with `defer` in the page footer so it never blocks your site's rendering.
+* **Voice & text in all world languages:** Visitors can type or tap the microphone to talk to Flo in any language.
 * **Automatic lead capture:** Names, emails, and phone numbers shared in chat are saved directly to your AI FLOW workspace.
 * **Real appointment booking:** Offers only real open slots based on your configured business hours and Google Calendar.
-* **Multi-language support:** Replies in whatever language your visitor writes in.
 
 **External Service Notice:**
 

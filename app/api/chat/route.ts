@@ -4,13 +4,25 @@ import { appendTurn, recentTurns } from "@/lib/conversations/store";
 import { getSettings } from "@/lib/settings/store";
 import { ask, weigh, tidyText, ESCALATION_RULE, UNSURE, NoModelAvailable } from "@/lib/model";
 import { safeRecord } from "@/lib/activity";
-import { answerLanguage } from "@/lib/language";
+import { answerLanguage, detectLanguageName } from "@/lib/language";
 import { busyReply } from "@/lib/busy";
 import { houseCompanyId } from "@/lib/workspace/store";
 import { HOUSE_ABOUT, HOUSE_PREFIX, seedHouseWorkspace } from "@/lib/workspace/seed";
 import { freeSlots } from "@/lib/booking/slots";
 import { confirmBooking, bookingLine, BOOK_MARK, ANY_MARK } from "@/lib/booking/confirm";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { getQuotaState, recordReplyUsage } from "@/lib/billing/usage";
+
+const LIMIT_MESSAGES: Record<string, string> = {
+  Russian: "Лимит бесплатных AI-ответов на этот месяц исчерпан. Оставьте ваш телефон или email — команда свяжется с вами, а владелец сайта может снять лимит в AI FLOW.",
+  "Russian, written in Cyrillic": "Лимит бесплатных AI-ответов на этот месяц исчерпан. Оставьте ваш телефон или email — команда свяжется с вами, а владелец сайта может снять лимит в AI FLOW.",
+  Ukrainian: "Місячний ліміт безкоштовних AI-відповідей вичерпано. Залиште телефон або email, і команда зв’яжеться з вами.",
+  Spanish: "Se alcanzó el límite mensual gratuito de respuestas de IA. Deja tu teléfono o correo y el equipo te responderá pronto.",
+  French: "La limite mensuelle gratuite de réponses IA est atteinte. Laissez votre téléphone ou e-mail et l'équipe vous recontactera.",
+  German: "Das kostenlose Monatslimit für KI-Antworten wurde erreicht. Hinterlassen Sie Telefon oder E-Mail, das Team meldet sich bald.",
+  Italian: "Il limite mensile gratuito di risposte IA è stato raggiunto. Lascia telefono o email e il team ti ricontatterà presto.",
+  English: "This site has reached its free monthly AI reply limit. Leave your phone number or email and the team will get right back to you.",
+};
 
 /** One short line, in the customer's own language, when a person has to take over. */
 async function handover(question: string, leadQuestion: string) {
@@ -87,6 +99,28 @@ export async function POST(request: Request) {
   if (isHouse) {
     await seedHouseWorkspace().catch(() => false);
   }
+
+  // Enforce smart monthly reply quota for non-house workspaces after capturing
+  // any contact details above, so a business never misses a lead.
+  const quota = await getQuotaState(companyId, { isHouse });
+  if (quota.limitReached) {
+    const langName = detectLanguageName(message);
+    const reply = (langName && LIMIT_MESSAGES[langName]) || LIMIT_MESSAGES.English;
+    safeRecord({
+      companyId,
+      kind: "billing.limit_reached",
+      level: "warn",
+      title: `Monthly ${quota.plan.name} limit reached (${quota.repliesUsed}/${quota.repliesLimit})`,
+      detail: "Upgrade in Billing to unlock unlimited-feel capacity, studio voice, and remove branding.",
+    });
+    return NextResponse.json({
+      reply,
+      limitReached: true,
+      plan: quota.plan.id,
+      upgradeUrl: "/billing",
+    });
+  }
+
   const rawSettings = await getSettings(companyId);
   const needsHouseFallback =
     isHouse &&
@@ -244,7 +278,16 @@ export async function POST(request: Request) {
       turn: { role: "agent", text: reply, at: new Date().toISOString() },
     }).catch(() => {});
 
-    return NextResponse.json({ reply, via: answer.via, weight: answer.weight });
+    const repliesUsed = isHouse ? 0 : await recordReplyUsage(companyId).catch(() => quota.repliesUsed + 1);
+    const remaining = isHouse ? null : Math.max(0, quota.repliesLimit - repliesUsed);
+
+    return NextResponse.json({
+      reply,
+      via: answer.via,
+      weight: answer.weight,
+      remaining,
+      limitReached: !isHouse && repliesUsed >= quota.repliesLimit,
+    });
   } catch (error) {
     if (error instanceof NoModelAvailable) {
       safeRecord({

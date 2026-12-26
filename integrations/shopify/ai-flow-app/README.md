@@ -52,7 +52,8 @@ shopify app deploy
 
 ## Step 4: Submit to the Shopify App Store
 
-1. Complete the App Store listing in the Partner Dashboard (app icon, screenshots showing the Theme App Embed toggle and live storefront chat widget, privacy policy URL `/privacy`, and support email `baskinltd@yahoo.com`).
-2. Confirm that **Theme App Extensions** is used (no Asset API / `theme.liquid` edits) and that no unnecessary API scopes are requested (`scopes = ""`).
-3. Verify the extension works on Dawn (Shopify's default reference theme) with zero console errors.
-4. Click **Submit app for review** in the Partner Dashboard.
+1. Set pricing to **Free plan available** (`Free Dalmatian`: $0/month with 50 AI replies/month & Powered by AI FLOW badge; paid upgrades `$39/mo` Website Agent and `$99/mo` Connected Sales).
+2. Complete the App Store listing in the Partner Dashboard (app icon, screenshots showing the Theme App Embed toggle and live interactive Dalmatian Flo chat widget, privacy policy URL `https://www.aiflow.today/privacy`, and support email `baskinltd@yahoo.com`).
+3. Confirm that **Theme App Extensions** is used (no Asset API / `theme.liquid` edits) and that no unnecessary API scopes are requested (`scopes = ""`).
+4. Verify the extension works on Dawn (Shopify's default reference theme) with zero console errors.
+5. Click **Submit app for review** in the Partner Dashboard.

@@ -36,10 +36,18 @@ export function EmbedChat({
   companyId,
   assistantName,
   welcome,
+  showBranding = true,
+  initialLimitReached = false,
+  poweredByUrl = "https://www.aiflow.today/?utm_source=widget&utm_medium=powered_by",
+  upgradeUrl = "https://www.aiflow.today/billing",
 }: {
   companyId: string;
   assistantName: string;
   welcome: string;
+  showBranding?: boolean;
+  initialLimitReached?: boolean;
+  poweredByUrl?: string;
+  upgradeUrl?: string;
 }) {
   const store = `ai_flow_embed_${companyId}`;
   const [messages, setMessages] = useState<Message[]>([]);
@@ -52,6 +60,7 @@ export function EmbedChat({
   const [transcribing, setTranscribing] = useState(false);
   const [quip, setQuip] = useState<string | null>(null);
   const [micNote, setMicNote] = useState<string | null>(null);
+  const [limitReached, setLimitReached] = useState(initialLimitReached);
   const [ready, setReady] = useState(false);
 
   const inputRef = useRef<HTMLInputElement>(null);
@@ -130,7 +139,7 @@ export function EmbedChat({
     (text: string) => {
       if (voice) {
         setTalking(false);
-        say(text, { onStart: () => setTalking(true), onEnd: () => setTalking(false) });
+        say(text, { companyId, onStart: () => setTalking(true), onEnd: () => setTalking(false) });
       }
       let index = 0;
       const step = () => {
@@ -145,7 +154,7 @@ export function EmbedChat({
       };
       step();
     },
-    [voice],
+    [companyId, voice],
   );
 
   const sendText = useCallback(
@@ -164,7 +173,8 @@ export function EmbedChat({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ message, companyId, visitorId: visitorId(companyId) }),
         });
-        const data = (await response.json()) as { reply?: string; message?: string };
+        const data = (await response.json()) as { reply?: string; message?: string; limitReached?: boolean };
+        if (data.limitReached) setLimitReached(true);
         reveal(response.ok && data.reply ? data.reply : data.message || "I cannot reach my brain right now. Leave your email and a person will come back to you.");
       } catch {
         reveal("I cannot reach my brain right now. Leave your email and a person will come back to you.");
@@ -330,7 +340,19 @@ export function EmbedChat({
         </button>
       </form>
 
-      <small className={s.footer}>Do not share passwords or card details.</small>
+      <div className={s.footer}>
+        {limitReached ? (
+          <a href={upgradeUrl} target="_blank" rel="noopener noreferrer" className={s.upgrade}>
+            Free monthly limit reached · Upgrade on AI FLOW →
+          </a>
+        ) : showBranding ? (
+          <a href={poweredByUrl} target="_blank" rel="noopener noreferrer" className={s.brand}>
+            Powered by <b>AI FLOW</b> · Get free AI widget
+          </a>
+        ) : (
+          <small>Do not share passwords or card details.</small>
+        )}
+      </div>
     </div>
   );
 }

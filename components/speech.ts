@@ -200,7 +200,7 @@ function chunk(text: string, maxLen = 185) {
     .filter(Boolean);
 }
 
-export type Speaking = { onStart?: () => void; onEnd?: () => void };
+export type Speaking = { onStart?: () => void; onEnd?: () => void; companyId?: string };
 
 function cleanupAudio() {
   if (activeAbort) {
@@ -243,12 +243,17 @@ function speakChunkBrowser(speak: string, lang: string, runId: number): Promise<
   });
 }
 
-async function fetchNeuralChunk(speak: string, lang: string, signal: AbortSignal): Promise<Blob | null> {
+async function fetchNeuralChunk(
+  speak: string,
+  lang: string,
+  signal: AbortSignal,
+  companyId?: string,
+): Promise<Blob | null> {
   try {
     const res = await fetch("/api/tts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: speak, lang }),
+      body: JSON.stringify({ text: speak, lang, ...(companyId ? { companyId } : {}) }),
       signal,
     });
     if (res.status !== 200) return null;
@@ -290,7 +295,7 @@ function playBlob(blob: Blob, runId: number): Promise<boolean> {
  * (/api/tts — Gemini Puck, OpenAI gpt-4o-mini-tts, or Groq Orpheus),
  * seamlessly falling back to the exact native BCP-47 browser voice.
  */
-export function say(text: string, { onStart, onEnd }: Speaking = {}) {
+export function say(text: string, { onStart, onEnd, companyId }: Speaking = {}) {
   if (typeof window === "undefined") return false;
 
   hush();
@@ -316,7 +321,7 @@ export function say(text: string, { onStart, onEnd }: Speaking = {}) {
         const { lang, speak } = langOf(part);
         if (!speak) continue;
 
-        const neural = await fetchNeuralChunk(speak, lang, controller.signal);
+        const neural = await fetchNeuralChunk(speak, lang, controller.signal, companyId);
         if (runId !== activeRun) return;
 
         if (neural) {

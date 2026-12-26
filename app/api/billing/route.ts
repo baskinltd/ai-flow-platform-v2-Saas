@@ -6,30 +6,33 @@ import { listBookings } from "@/lib/booking/store";
 import { listConversations } from "@/lib/conversations/store";
 import { isStripeReady } from "@/lib/booking/stripe";
 import { BILLING_PLANS } from "@/lib/billing/plans";
-import { subscriptionFor } from "@/lib/billing/store";
+import { getQuotaState } from "@/lib/billing/usage";
 
 export async function GET() {
   const session = await getSession();
   const companyId = session?.companyId;
   if (!companyId) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
 
-  const [leads, posts, bookings, threads, subscription] = await Promise.all([
+  const [leads, posts, bookings, threads, quota] = await Promise.all([
     listLeads(companyId),
     listPosts(companyId),
     listBookings(companyId),
     listConversations(companyId),
-    subscriptionFor(companyId),
+    getQuotaState(companyId),
   ]);
 
-  const month = new Date().toISOString().slice(0, 7);
+  const month = quota.month;
   const inMonth = (iso: string) => iso.slice(0, 7) === month;
 
   return NextResponse.json({
     plans: BILLING_PLANS,
-    current: subscription?.status === "active" || subscription?.status === "trialing" ? subscription.planId : null,
+    current: quota.plan.id,
     paymentsReady: isStripeReady(),
     usage: {
       month,
+      repliesUsed: quota.repliesUsed,
+      repliesLimit: quota.repliesLimit,
+      limitReached: quota.limitReached,
       conversations: threads.filter((thread) => inMonth(thread.lastAt)).length,
       leads: leads.filter((lead) => inMonth(lead.createdAt)).length,
       postsPublished: posts.filter((post) => post.status === "published" && post.publishedAt && inMonth(post.publishedAt)).length,

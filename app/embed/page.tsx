@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { getSettings } from "@/lib/settings/store";
+import { getQuotaState } from "@/lib/billing/usage";
+import { publicOriginFromHeaders } from "@/lib/public-url";
 import { EmbedChat } from "./embed-chat";
 import "./embed.css";
 
@@ -15,13 +18,22 @@ export default async function EmbedPage({
 }) {
   const { company } = await searchParams;
   const companyId = company?.slice(0, 80) || "preview";
-  const settings = await getSettings(companyId);
+  const [settings, quota, hdrs] = await Promise.all([
+    getSettings(companyId),
+    getQuotaState(companyId),
+    headers(),
+  ]);
+  const origin = publicOriginFromHeaders(hdrs);
 
   return (
     <EmbedChat
       companyId={companyId}
       assistantName={settings.assistantName || "Flo"}
-      welcome={settings.welcome || "Hi. What can I help you with today?"}
+      welcome={settings.welcome || "Hi! I'm Flo. Type or tap the mic in any language — how can I help today?"}
+      showBranding={quota.showBranding}
+      initialLimitReached={quota.limitReached}
+      poweredByUrl={`${origin}/?utm_source=widget&utm_medium=powered_by&utm_campaign=${encodeURIComponent(companyId)}`}
+      upgradeUrl={`${origin}/billing`}
     />
   );
 }

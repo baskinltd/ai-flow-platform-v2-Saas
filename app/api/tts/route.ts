@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { getQuotaState } from "@/lib/billing/usage";
 
 const DALMATIAN_STYLE =
   "Speak naturally in the exact language of the text below with native pronunciation and rhythm, in a warm, charismatic, upbeat, slightly playful voice — like a clever, friendly talking Dalmatian companion named Flo:";
@@ -54,10 +55,20 @@ export async function POST(request: Request) {
     return NextResponse.json({ message: "Invalid request." }, { status: 400 });
   }
 
-  const payload = body as { text?: unknown; lang?: unknown };
+  const payload = body as { text?: unknown; lang?: unknown; companyId?: unknown };
   const text = typeof payload?.text === "string" ? payload.text.trim().slice(0, 400) : "";
   const lang = typeof payload?.lang === "string" ? payload.lang.toLowerCase() : "en-us";
+  const companyId = typeof payload?.companyId === "string" ? payload.companyId.trim().slice(0, 80) : "";
   if (!text) return new NextResponse(null, { status: 204 });
+
+  // External Free-tier widgets use the zero-cost native browser voice;
+  // paid workspaces and the AI FLOW house demo unlock studio neural TTS.
+  if (companyId) {
+    const quota = await getQuotaState(companyId);
+    if (!quota.studioVoice) {
+      return new NextResponse(null, { status: 204 });
+    }
+  }
 
   // 1. Google Gemini Native TTS — expressive, multilingual neural voice ("Puck")
   const geminiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY)?.trim();
