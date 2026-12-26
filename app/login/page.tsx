@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Sign in | AI FLOW" };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ returnTo?: string; reason?: string }> }) {
   const params = await searchParams;
-  const returnTo = params.returnTo?.startsWith("/") && !params.returnTo.startsWith("//") ? params.returnTo : "/social-accounts";
+  const returnTo = params.returnTo?.startsWith("/") && !params.returnTo.startsWith("//") ? params.returnTo : "/dashboard";
   // Without the keys the Google button leads to an error page, so it stays
   // hidden until it can actually sign somebody in.
   const googleReady = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);

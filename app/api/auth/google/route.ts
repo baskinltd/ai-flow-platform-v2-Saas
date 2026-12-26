@@ -8,6 +8,8 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const next = url.searchParams.get("next");
   const returnTo = next?.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
+  const includeCalendar =
+    url.searchParams.get("calendar") === "1" || returnTo.startsWith("/calendar");
 
   try {
     const state = `${crypto.randomUUID()}|${returnTo}`;
@@ -19,7 +21,7 @@ export async function GET(request: Request) {
       path: "/",
       maxAge: 600,
     });
-    return NextResponse.redirect(consentUrl(state));
+    return NextResponse.redirect(consentUrl(state, { includeCalendar }));
   } catch (error) {
     if (error instanceof GoogleNotConfigured) {
       // say exactly what is missing instead of a bare "not configured"

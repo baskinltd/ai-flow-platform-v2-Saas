@@ -49,7 +49,7 @@ export async function GET(request: Request) {
       kind: "auth.google",
       level: "success",
       title: `Signed in as ${profile.email}`,
-      detail: tokens.refresh_token ? "Google account and calendar connected" : "Signed in, calendar already connected",
+      detail: tokens.refresh_token ? "Google account and calendar connected" : "Signed in with Google",
     });
 
     return NextResponse.redirect(publicUrl(returnTo, request));

@@ -7,13 +7,19 @@ const AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN = "https://oauth2.googleapis.com/token";
 
 /**
- * Identity and calendar are requested together, so one consent screen covers
- * signing in and connecting the calendar. There is no second step.
+ * Standard Google Sign-In uses only non-sensitive OpenID scopes so any user can
+ * sign in with one tap without triggering Google's sensitive-scope warning.
+ * Calendar write access is requested only when the user explicitly connects
+ * Google Calendar.
  */
-const SCOPES = [
+const LOGIN_SCOPES = [
   "openid",
   "https://www.googleapis.com/auth/userinfo.email",
   "https://www.googleapis.com/auth/userinfo.profile",
+];
+
+const CALENDAR_SCOPES = [
+  ...LOGIN_SCOPES,
   "https://www.googleapis.com/auth/calendar.events",
 ];
 
@@ -45,19 +51,25 @@ export function isGoogleReady() {
   }
 }
 
-export function consentUrl(state: string) {
+export function consentUrl(state: string, options?: { includeCalendar?: boolean }) {
   const { clientId, redirectUri } = googleConfig();
+  const includeCalendar = Boolean(options?.includeCalendar);
+  const scopes = includeCalendar ? CALENDAR_SCOPES : LOGIN_SCOPES;
   const params = new URLSearchParams({
     client_id: clientId,
     redirect_uri: redirectUri,
     response_type: "code",
-    scope: SCOPES.join(" "),
-    // both are required to get a refresh token back on the first consent
-    access_type: "offline",
-    prompt: "consent",
-    include_granted_scopes: "true",
+    scope: scopes.join(" "),
     state,
   });
+  if (includeCalendar) {
+    // both are required to get a refresh token back for calendar writes
+    params.set("access_type", "offline");
+    params.set("prompt", "consent");
+    params.set("include_granted_scopes", "true");
+  } else {
+    params.set("prompt", "select_account");
+  }
   return `${AUTH}?${params}`;
 }
 

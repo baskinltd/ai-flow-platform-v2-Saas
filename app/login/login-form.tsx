@@ -71,8 +71,8 @@ export function LoginForm({
       {googleReady ? (
         <>
           <div className={styles.google}>
-            <a className="btn" href="/api/auth/google?next=/calendar/confirm">Continue with Google</a>
-            <small>One tap. Signs you in and connects the booking calendar in the same step.</small>
+            <a className="btn" href={`/api/auth/google?next=${encodeURIComponent(returnTo)}`}>Continue with Google</a>
+            <small>One tap. Sign in or create your workspace with Google — no password needed.</small>
           </div>
           <div className={styles.or}><span>or use a password</span></div>
         </>
