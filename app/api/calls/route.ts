@@ -3,7 +3,8 @@ import { getSession } from "@/lib/session";
 import { listCalls, saveCall, getCall, callStats, alreadyQueued, isOutcome } from "@/lib/calls/store";
 import { writeScript } from "@/lib/calls/script";
 import { listLeads, setStatus } from "@/lib/leads/store";
-import { isTelephonyReady, providerStatus } from "@/lib/calls/provider";
+import { placeOutboundCall, providerStatus, saveTelephonyConfig, type TelephonyProvider } from "@/lib/calls/provider";
+import { getSettings } from "@/lib/settings/store";
 import { safeRecord } from "@/lib/activity";
 import type { Call } from "@/lib/calls/types";
 
@@ -12,13 +13,13 @@ export async function GET() {
   const companyId = session?.companyId;
   if (!companyId) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
 
-  const [calls, stats, leads] = await Promise.all([
+  const [calls, stats, leads, telephony] = await Promise.all([
     listCalls(companyId),
     callStats(companyId),
     listLeads(companyId),
+    providerStatus(companyId),
   ]);
 
-  // leads worth calling: they left a number and nobody has queued them yet
   const queueable = [];
   for (const lead of leads) {
     if (!lead.phone || lead.status === "converted" || lead.status === "lost") continue;
@@ -28,7 +29,7 @@ export async function GET() {
       name: lead.name || "",
       phone: lead.phone,
       source: lead.source,
-      message: (lead.message || "").slice(0, 160),
+      message: (lead.topic || lead.message || "").slice(0, 160),
       createdAt: lead.createdAt,
     });
   }
@@ -37,8 +38,48 @@ export async function GET() {
     calls,
     stats,
     queueable: queueable.slice(0, 40),
-    telephony: { ready: isTelephonyReady(), ...providerStatus() },
+    telephony,
   });
+}
+
+export async function PUT(request: Request) {
+  const session = await getSession();
+  const companyId = session?.companyId;
+  if (!companyId) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
+
+  const body = (await request.json().catch(() => ({}))) as {
+    provider?: string;
+    apiKey?: string;
+    accountSid?: string;
+    phoneNumber?: string;
+    assistantId?: string;
+  };
+  const provider: TelephonyProvider = body.provider === "twilio" ? "twilio" : "vapi";
+  const phoneNumber = typeof body.phoneNumber === "string" ? body.phoneNumber.trim() : "";
+  if (!phoneNumber) {
+    return NextResponse.json(
+      { error: provider === "vapi" ? "Enter your Vapi Phone Number ID." : "Enter your Twilio From Phone Number (+1...)." },
+      { status: 422 },
+    );
+  }
+
+  await saveTelephonyConfig(companyId, {
+    provider,
+    apiKey: typeof body.apiKey === "string" ? body.apiKey : undefined,
+    accountSid: typeof body.accountSid === "string" ? body.accountSid : undefined,
+    phoneNumber,
+    assistantId: typeof body.assistantId === "string" ? body.assistantId : undefined,
+  });
+
+  const telephony = await providerStatus(companyId);
+  safeRecord({
+    companyId,
+    kind: "telephony.configured",
+    level: "success",
+    title: `AI calling provider saved (${provider.toUpperCase()})`,
+    detail: phoneNumber,
+  });
+  return NextResponse.json({ ok: true, telephony });
 }
 
 export async function POST(request: Request) {
@@ -80,11 +121,10 @@ export async function PATCH(request: Request) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const id = typeof body.id === "string" ? body.id : "";
   const call = id ? await getCall(id) : null;
-  if (!call || call.companyId !== companyId) {
+  if (!call || (call.companyId !== companyId && session.role !== "admin")) {
     return NextResponse.json({ error: "No such call." }, { status: 404 });
   }
 
-  // ask the model for a brief on this one person
   if (body.action === "script") {
     const script = await writeScript({
       companyId,
@@ -96,6 +136,36 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ call: await saveCall({ ...call, script }) });
   }
 
+  if (body.action === "dial") {
+    const settings = await getSettings(companyId);
+    const dialResult = await placeOutboundCall({
+      companyId,
+      to: call.phone,
+      name: call.name,
+      reason: call.reason,
+      context: call.context,
+      companyName: settings.companyName,
+      script: call.script,
+    });
+    if (!dialResult.ok) {
+      return NextResponse.json({ error: dialResult.error }, { status: 422 });
+    }
+    const updated = await saveCall({
+      ...call,
+      status: "calling",
+      attempts: call.attempts + 1,
+      notes: `${call.notes ? `${call.notes}\n` : ""}AI call placed via ${dialResult.provider.toUpperCase()} (${dialResult.externalCallId})`.slice(-1000),
+    });
+    safeRecord({
+      companyId,
+      kind: "call.dialed",
+      level: "success",
+      title: `AI call initiated via ${dialResult.provider.toUpperCase()}`,
+      detail: `${call.name || call.phone}`,
+    });
+    return NextResponse.json({ call: updated, externalCallId: dialResult.externalCallId });
+  }
+
   if (body.action === "outcome") {
     if (!isOutcome(body.outcome)) return NextResponse.json({ error: "Unknown outcome." }, { status: 422 });
 
@@ -105,7 +175,6 @@ export async function PATCH(request: Request) {
       attempts: call.attempts + 1,
       notes: typeof body.notes === "string" ? body.notes.slice(0, 1_000) : call.notes,
       outcome: body.outcome,
-      // a promised callback goes back into the queue rather than being closed
       status: body.outcome === "callback" || body.outcome === "no_answer" ? "queued" : "done",
       dueAt: callbackAt ?? call.dueAt,
       completedAt: body.outcome === "callback" || body.outcome === "no_answer" ? undefined : new Date().toISOString(),

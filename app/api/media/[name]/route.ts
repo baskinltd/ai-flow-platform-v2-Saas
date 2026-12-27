@@ -13,7 +13,14 @@ import { MEDIA_DIR } from "@/lib/content/video";
  * honoured because both platforms probe with them before pulling the file.
  */
 
-const NAME = /^[a-z0-9-]{1,64}\.mp4$/i;
+const NAME = /^[a-z0-9-]{1,64}\.(mp4|png|jpg|jpeg|webp)$/i;
+
+function contentTypeFor(name: string): string {
+  if (/\.png$/i.test(name)) return "image/png";
+  if (/\.jpe?g$/i.test(name)) return "image/jpeg";
+  if (/\.webp$/i.test(name)) return "image/webp";
+  return "video/mp4";
+}
 
 export async function GET(request: Request, context: { params: Promise<{ name: string }> }) {
   const { name } = await context.params;
@@ -28,7 +35,7 @@ export async function GET(request: Request, context: { params: Promise<{ name: s
   }
 
   const common = {
-    "Content-Type": "video/mp4",
+    "Content-Type": contentTypeFor(name),
     "Accept-Ranges": "bytes",
     "Cache-Control": "public, max-age=86400",
   };

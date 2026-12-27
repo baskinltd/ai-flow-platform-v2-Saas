@@ -45,14 +45,26 @@ export function saveLead(lead: Lead) {
 }
 
 export function setStatus(id: string, status: LeadStatus) {
-  // setStatus
+  return updateLead(id, { status });
+}
+
+export function updateLead(
+  id: string,
+  patch: Partial<Pick<Lead, "name" | "phone" | "email" | "topic" | "message" | "history" | "status">>,
+) {
   return withFileLock(FILE, async () => {
-  const all = await readAll();
-  const lead = all.find((entry) => entry.id === id);
-  if (!lead) return null;
-  lead.status = status;
-  await writeAll(all);
-  return lead;
+    const all = await readAll();
+    const lead = all.find((entry) => entry.id === id);
+    if (!lead) return null;
+    if (typeof patch.name === "string") lead.name = patch.name.trim().slice(0, 120);
+    if (typeof patch.phone === "string") lead.phone = patch.phone.trim().slice(0, 40);
+    if (typeof patch.email === "string") lead.email = patch.email.trim().slice(0, 254);
+    if (typeof patch.topic === "string") lead.topic = patch.topic.trim().slice(0, 300);
+    if (typeof patch.message === "string") lead.message = patch.message.trim().slice(0, 2000);
+    if (typeof patch.history === "string") lead.history = patch.history.slice(0, 4000);
+    if (patch.status) lead.status = patch.status;
+    await writeAll(all);
+    return lead;
   });
 }
 

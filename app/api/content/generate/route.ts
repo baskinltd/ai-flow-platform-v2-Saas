@@ -6,6 +6,7 @@ import { savePost, listPosts } from "@/lib/content/store";
 import { CHANNELS, type Channel, type Post } from "@/lib/content/types";
 import { safeRecord } from "@/lib/activity";
 import { renderReelVideo, localBrandImage, siteOrigin } from "@/lib/content/video";
+import { generateNanoBananaImage, isNanoBananaReady } from "@/lib/content/image";
 import { getSettings } from "@/lib/settings/store";
 import { publicUrl } from "@/lib/public-url";
 
@@ -37,7 +38,8 @@ export async function POST(request: Request) {
     const now = Date.now();
     const origin = siteOrigin(publicUrl("/", request).origin);
     const brandImage = format === "reel" ? await localBrandImage() : undefined;
-    const settings = format === "reel" ? await getSettings(companyId) : null;
+    const settings = await getSettings(companyId);
+    const useNanoBanana = isNanoBananaReady();
 
     const saved: Post[] = [];
     let rendered = 0;
@@ -46,6 +48,24 @@ export async function POST(request: Request) {
       let mediaUrl: string | undefined;
       let body = draft.body;
 
+      // Generate a fresh Nano Banana visual for the first 3 drafts per batch when Gemini key is set
+      let generatedImagePath: string | undefined;
+      if (useNanoBanana && index < 3) {
+        const visualPrompt = `${settings.companyName || "Business"}: ${topic || draft.body.slice(0, 180)}`;
+        const generated = await generateNanoBananaImage({
+          id,
+          prompt: visualPrompt,
+          aspectRatio: format === "reel" ? "9:16" : "1:1",
+        });
+        if (generated) {
+          generatedImagePath = generated.filePath;
+          if (format !== "reel") {
+            mediaUrl = origin ? origin + generated.publicPath : generated.publicPath;
+            rendered += 1;
+          }
+        }
+      }
+
       if (format === "reel" && draft.script?.length) {
         // The script becomes the video; the caption stays a caption.
         try {
@@ -53,7 +73,7 @@ export async function POST(request: Request) {
             id,
             cards: draft.script,
             brand: settings?.companyName || undefined,
-            imagePath: brandImage,
+            imagePath: generatedImagePath || brandImage,
           });
           mediaUrl = origin ? origin + video.publicPath : video.publicPath;
           rendered += 1;

@@ -94,6 +94,42 @@
 
 .actionCell { display: flex; flex-wrap: wrap; gap: 6px; }
 
+.addForm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.addForm input {
+  flex: 1 1 150px;
+  min-height: 38px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+}
+.addTopic { flex: 2 1 240px !important; }
+
+.inlineInput, .inlineArea {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--accent);
+  border-radius: var(--r-control);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+.inlineArea { resize: vertical; }
+
 .empty { min-height: 200px; display: grid; place-items: center; text-align: center; padding: 28px; border-radius: var(--r-panel); background: var(--surface); border: 1px solid var(--line); }
 .empty p { margin: 0; color: var(--muted); max-width: 48ch; line-height: 1.6; }
 .muted { color: var(--muted); }

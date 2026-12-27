@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
-import { listLeads, setStatus, captureLead, SOURCES, type Source, type LeadStatus } from "@/lib/leads/store";
+import { listLeads, updateLead, captureLead, SOURCES, type Source, type LeadStatus } from "@/lib/leads/store";
 import { isPlatformAdmin } from "@/lib/accounts/admin";
 import { adoptPreviewRecords } from "@/lib/workspace/adopt";
 
@@ -67,7 +67,8 @@ export async function POST(request: Request) {
     email: body.email,
     phone: body.phone,
     name: body.name,
-    message: body.message ?? "",
+    topic: body.topic,
+    message: body.message ?? body.topic ?? "",
     source,
   });
 
@@ -78,10 +79,27 @@ export async function PATCH(request: Request) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
 
-  const { id, status } = (await request.json().catch(() => ({}))) as { id?: string; status?: LeadStatus };
-  if (!id || !status) return NextResponse.json({ error: "Need an id and a status." }, { status: 400 });
+  const body = (await request.json().catch(() => ({}))) as {
+    id?: string;
+    status?: LeadStatus;
+    name?: string;
+    phone?: string;
+    email?: string;
+    topic?: string;
+    message?: string;
+    history?: string;
+  };
+  if (!body.id) return NextResponse.json({ error: "Need a lead id." }, { status: 400 });
 
-  const lead = await setStatus(id, status);
+  const lead = await updateLead(body.id, {
+    status: body.status,
+    name: body.name,
+    phone: body.phone,
+    email: body.email,
+    topic: body.topic,
+    message: body.message,
+    history: body.history,
+  });
   if (!lead) return NextResponse.json({ error: "No such lead." }, { status: 404 });
   return NextResponse.json({ lead });
 }

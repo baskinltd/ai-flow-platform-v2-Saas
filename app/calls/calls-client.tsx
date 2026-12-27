@@ -12,7 +12,15 @@ type Payload = {
   calls: Call[];
   stats: { waiting: number; called: number; reached: number; booked: number; conversion: number };
   queueable: Queueable[];
-  telephony: { ready: boolean; provider: string | null; missing: string[]; needs: Need[] };
+  telephony: {
+    ready: boolean;
+    provider: string | null;
+    phoneNumber?: string | null;
+    hasApiKey?: boolean;
+    hasAccountSid?: boolean;
+    missing: string[];
+    needs: Need[];
+  };
 };
 
 export function CallsClient({ signedIn }: { signedIn: boolean }) {
@@ -25,6 +33,16 @@ export function CallsClient({ signedIn }: { signedIn: boolean }) {
   const [dialPhone, setDialPhone] = useState("");
   const [dialReason, setDialReason] = useState("");
   const [dialMsg, setDialMsg] = useState("");
+  const [actionToast, setActionToast] = useState("");
+
+  // In-app Vapi / Twilio setup form
+  const [showSetup, setShowSetup] = useState(false);
+  const [provider, setProvider] = useState<"vapi" | "twilio">("vapi");
+  const [apiKey, setApiKey] = useState("");
+  const [accountSid, setAccountSid] = useState("");
+  const [phoneNumber, setPhoneNumber] = useState("");
+  const [assistantId, setAssistantId] = useState("");
+  const [setupMsg, setSetupMsg] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -104,17 +122,76 @@ export function CallsClient({ signedIn }: { signedIn: boolean }) {
 
   async function record(call: Call, outcome: Outcome) {
     setBusy(call.id);
-    const dueAt =
-      outcome === "callback" ? new Date(Date.now() + 24 * 3600_000).toISOString() : undefined;
-    await fetch("/api/calls", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: call.id, action: "outcome", outcome, notes, dueAt }),
-    });
-    setNotes("");
-    setOpen(null);
-    await load();
-    setBusy(null);
+    setActionToast("");
+    try {
+      const dueAt =
+        outcome === "callback" ? new Date(Date.now() + 24 * 3600_000).toISOString() : undefined;
+      const res = await fetch("/api/calls", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: call.id, action: "outcome", outcome, notes, dueAt }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setActionToast(json.error || "Could not update call status.");
+        return;
+      }
+      setNotes("");
+      setOpen(null);
+      setActionToast(
+        outcome === "callback" || outcome === "no_answer"
+          ? `Saved "${OUTCOME_LABEL[outcome]}" — kept in queue for follow-up.`
+          : `Saved "${OUTCOME_LABEL[outcome]}" — moved to completed.`,
+      );
+      await load();
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function dialWithAi(call: Call) {
+    setBusy(`dial-${call.id}`);
+    setActionToast("");
+    try {
+      const res = await fetch("/api/calls", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: call.id, action: "dial" }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { error?: string; externalCallId?: string };
+      if (!res.ok) {
+        setActionToast(json.error || "Could not start AI call.");
+        if (!data?.telephony.ready) setShowSetup(true);
+        return;
+      }
+      setActionToast(`AI call started for ${call.name || call.phone}!`);
+      await load();
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function saveTelephony(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy("telephony-save");
+    setSetupMsg("");
+    try {
+      const res = await fetch("/api/calls", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider, apiKey, accountSid, phoneNumber, assistantId }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setSetupMsg(json.error || "Could not save provider settings.");
+        return;
+      }
+      setApiKey("");
+      setSetupMsg(`Saved ${provider.toUpperCase()} configuration. You can now click "AI Call now" on any lead!`);
+      await load();
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function addDirectCall(event: React.FormEvent) {
@@ -168,18 +245,75 @@ export function CallsClient({ signedIn }: { signedIn: boolean }) {
         ))}
       </section>
 
-      {!data.telephony.ready && (
-        <section className={`panel ${s.notice}`}>
-          <div className={s.noticeHead}>
-            <Warning weight="fill" />
-            <div>
-              <b>The agent does not place calls yet</b>
-              <p>
-                No provider is connected, so nothing here dials out. Everything else works: the
-                queue, the brief and the outcome are useful the moment somebody picks up a handset.
-              </p>
-            </div>
+      <section className={`panel ${s.notice}`}>
+        <div className={s.noticeHead}>
+          {data.telephony.ready ? <Check weight="bold" /> : <Warning weight="fill" />}
+          <div style={{ flex: 1 }}>
+            <b>
+              {data.telephony.ready
+                ? `AI calling connected via ${data.telephony.provider?.toUpperCase()}`
+                : "Connect Vapi or Twilio for automated AI calls"}
+            </b>
+            <p>
+              {data.telephony.ready
+                ? `Active line: ${data.telephony.phoneNumber}. Click "AI Call now" on any queued lead below to dial automatically.`
+                : "Direct 1-click calls from your phone/Mac work right now. Connect Vapi (fastest) or Twilio below so Flo can place automated AI voice calls."}
+            </p>
           </div>
+          <button type="button" className={s.ghost} onClick={() => setShowSetup((v) => !v)}>
+            {showSetup ? "Hide setup" : data.telephony.ready ? "Edit provider" : "Connect Vapi / Twilio"}
+          </button>
+        </div>
+
+        {showSetup && (
+          <form onSubmit={saveTelephony} className={s.dialerRow}>
+            <select
+              value={provider}
+              onChange={(e) => setProvider(e.target.value as "vapi" | "twilio")}
+              style={{ minHeight: 42, padding: "0 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface-soft)", color: "var(--text)" }}
+            >
+              <option value="vapi">Vapi (AI Voice — fastest)</option>
+              <option value="twilio">Twilio Voice</option>
+            </select>
+            {provider === "twilio" && (
+              <input
+                type="text"
+                placeholder="Twilio Account SID (AC...)"
+                value={accountSid}
+                onChange={(e) => setAccountSid(e.target.value)}
+                required={!data.telephony.hasAccountSid}
+              />
+            )}
+            <input
+              type="password"
+              placeholder={provider === "vapi" ? "Vapi Private API Key" : "Twilio Auth Token"}
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+              required={!data.telephony.hasApiKey}
+            />
+            <input
+              type="text"
+              placeholder={provider === "vapi" ? "Vapi Phone Number ID" : "Twilio From Number (+1...)"}
+              value={phoneNumber}
+              onChange={(e) => setPhoneNumber(e.target.value)}
+              required
+            />
+            {provider === "vapi" && (
+              <input
+                type="text"
+                placeholder="Vapi Assistant ID (optional)"
+                value={assistantId}
+                onChange={(e) => setAssistantId(e.target.value)}
+              />
+            )}
+            <button type="submit" className={s.primary} disabled={busy === "telephony-save"}>
+              {busy === "telephony-save" ? "Saving…" : "Save provider"}
+            </button>
+          </form>
+        )}
+        {setupMsg && <p className={s.dialerMsg}>{setupMsg}</p>}
+
+        {!data.telephony.ready && (
           <ul className={s.needs}>
             {data.telephony.needs.map((need) => (
               <li key={need.name} data-done={need.done}>
@@ -191,8 +325,10 @@ export function CallsClient({ signedIn }: { signedIn: boolean }) {
               </li>
             ))}
           </ul>
-        </section>
-      )}
+        )}
+      </section>
+
+      {actionToast && <p className={s.dialerMsg}>{actionToast}</p>}
 
       <section className={`panel ${s.dialer}`}>
         <div className={s.dialerHead}>
@@ -319,9 +455,20 @@ export function CallsClient({ signedIn }: { signedIn: boolean }) {
                   </div>
                 </div>
               ) : (
-                <button type="button" className={s.primary} onClick={() => setOpen(call.id)}>
-                  Log how it went
-                </button>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className={s.primary}
+                    disabled={busy === `dial-${call.id}`}
+                    onClick={() => void dialWithAi(call)}
+                  >
+                    <Phone weight="fill" />
+                    {busy === `dial-${call.id}` ? "Dialing…" : "AI Call now"}
+                  </button>
+                  <button type="button" className={s.ghost} onClick={() => setOpen(call.id)}>
+                    Log how it went
+                  </button>
+                </div>
               )}
             </article>
           ))}
