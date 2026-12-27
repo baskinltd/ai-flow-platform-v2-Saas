@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 
 const COOKIE_NAME = "ai_flow_session";
-const THIRTY_DAYS = 60 * 60 * 24 * 30;
+const SIX_MONTHS = 60 * 60 * 24 * 180;
 
 export type Session = {
   email: string;
@@ -80,7 +80,7 @@ export async function getSession() {
 }
 
 export async function setSession(session: Omit<Session, "expiresAt">) {
-  const expiresAt = Date.now() + THIRTY_DAYS * 1000;
+  const expiresAt = Date.now() + SIX_MONTHS * 1000;
   const token = await createSessionToken({ ...session, expiresAt });
   const store = await cookies();
   store.set(COOKIE_NAME, token, {
@@ -88,7 +88,8 @@ export async function setSession(session: Omit<Session, "expiresAt">) {
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    maxAge: THIRTY_DAYS,
+    maxAge: SIX_MONTHS,
+    expires: new Date(expiresAt),
     priority: "high",
   });
 }

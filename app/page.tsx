@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { publicOriginFromHeaders } from "@/lib/public-url";
+import { getSession } from "@/lib/session";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -27,7 +28,7 @@ const plans = [
     price: "$0",
     description: "Install Flo free on WordPress, Shopify, or any site. Upgrade only when you grow.",
     features: [
-      "50 AI replies / month free forever",
+      "24/7 AI chat widget — free forever",
       "All world languages + voice input",
       "Automatic lead capture",
       "Powered by AI FLOW badge",
@@ -40,7 +41,7 @@ const plans = [
     price: "$39",
     description: "Remove limits and branding — unlock Flo's studio neural voice and calendar booking.",
     features: [
-      "2,000 AI replies / month",
+      "High-volume 24/7 AI chat & booking",
       "No Powered by AI FLOW badge",
       "Studio neural voice + voice chat",
       "Calendar booking & lead capture",
@@ -54,7 +55,7 @@ const plans = [
     price: "$99",
     description: "For teams handling leads across the website, social channels, and content factory.",
     features: [
-      "12,000 AI replies / month",
+      "Full-scale AI sales across web & social",
       "Everything in Website Agent",
       "Messenger, Instagram & WhatsApp",
       "AI content factory (60 posts/mo)",
@@ -217,7 +218,10 @@ const questions = [
 ];
 
 export default async function Home() {
-  const origin = publicOriginFromHeaders(await headers());
+  const [origin, session] = await Promise.all([
+    Promise.resolve(publicOriginFromHeaders(await headers())),
+    getSession(),
+  ]);
   return (
     <main>
       <header className={s.mast}>
@@ -232,7 +236,9 @@ export default async function Home() {
             <Link href="#pricing">Pricing</Link>
           </nav>
           <div className={s.mastRight}>
-            <Link href="/login" className={s.signin}>Sign in</Link>
+            <Link href={session ? "/dashboard" : "/login"} className={s.signin}>
+              {session ? "Dashboard" : "Sign in"}
+            </Link>
             <Link href="#demo" className="btn btn-sm">Request demo</Link>
           </div>
         </div>

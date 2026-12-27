@@ -1,13 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getSession } from "@/lib/session";
 import { LoginForm } from "./login-form";
 import styles from "./login.module.css";
 
 export const metadata: Metadata = { title: "Sign in | AI FLOW" };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ returnTo?: string; reason?: string }> }) {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ returnTo?: string; reason?: string; switch?: string }> }) {
   const params = await searchParams;
   const returnTo = params.returnTo?.startsWith("/") && !params.returnTo.startsWith("//") ? params.returnTo : "/dashboard";
+  const existing = await getSession();
+  if (existing && !params.reason && !params.switch) {
+    redirect(returnTo);
+  }
   // Without the keys the Google button leads to an error page, so it stays
   // hidden until it can actually sign somebody in.
   const googleReady = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
